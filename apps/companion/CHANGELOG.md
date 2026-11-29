@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.42.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.41.0...workbranch-companion-v2.42.0) (2026-11-29)
+
+
+### Features
+
+* **companion:** dashboard 를 키보드로 조작하는 hot key 더하기 ([54bc1a8](https://github.com/tkhwang/workbranch/commit/54bc1a81b16559d5d932ac8b78f56a12a198e0e9))
+* **companion:** dashboard 를 키보드로 조작하는 hot key 더하기 ([0e5d8eb](https://github.com/tkhwang/workbranch/commit/0e5d8eb1bc1bf7c5096f69690b00959de9fc7303))
+
+
+### Bug Fixes
+
+* **companion:** PR [#278](https://github.com/tkhwang/workbranch/issues/278) 리뷰의 다시 열기·Esc 설명 지적 반영하기 ([afa18b8](https://github.com/tkhwang/workbranch/commit/afa18b8cf4de74acd9786cc158cec3c9630c658e))
+
 ## [2.41.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.40.0...workbranch-companion-v2.41.0) (2026-11-28)
 
 
