@@ -45,6 +45,7 @@ function ring(
 		progress: undefined,
 		summary: undefined,
 		failed: false,
+		sessions: [],
 		nowAngle: 266,
 		logged: true,
 		...fields,
@@ -52,6 +53,7 @@ function ring(
 }
 
 const MODEL: DashboardModel = {
+	tasks: [],
 	counts: { waiting: 1, running: 6, finished: 0 },
 	active: 7,
 	layout: {
@@ -96,6 +98,7 @@ const MODEL: DashboardModel = {
 };
 
 const GRID_MODEL: DashboardModel = {
+	tasks: [],
 	counts: { waiting: 0, running: 4, finished: 0 },
 	active: 4,
 	layout: {
@@ -109,6 +112,7 @@ const GRID_MODEL: DashboardModel = {
 };
 
 const QUIET_MODEL: DashboardModel = {
+	tasks: [],
 	counts: { waiting: 0, running: 0, finished: 2 },
 	active: 2,
 	layout: { mode: "large", columns: 0, rings: [], overflow: [] },
@@ -177,20 +181,6 @@ describe("Dashboard", () => {
 		const html = render(false);
 		expect(html).not.toContain("화면 잠김");
 		expect(html).not.toContain("dashboard-lock");
-	});
-
-	it("says a preview closes on input instead of promising a lock", () => {
-		const html = renderToStaticMarkup(
-			<Dashboard
-				lockAvailable
-				model={MODEL}
-				now={NOW}
-				preview
-				theme="claude"
-			/>,
-		);
-		expect(html).toContain("미리 보기 · 입력하면 닫힘");
-		expect(html).not.toContain("화면 잠김");
 	});
 
 	it("shows a big count per live state", () => {

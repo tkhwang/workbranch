@@ -21,11 +21,15 @@ use objc2_foundation::{
     NSActivityOptions, NSDistributedNotificationCenter, NSNotification, NSNotificationCenter,
     NSObjectProtocol, NSProcessInfo, NSString,
 };
-use tauri::{AppHandle, Runtime, WebviewWindow};
+use tauri::{AppHandle, Emitter, EventTarget, Runtime, WebviewWindow};
 
+use super::keys::OnKey;
 use super::platform::Platform;
 use super::windows::{Dashboard, Mode};
+use super::{focus, keys};
 
+/// Mirrored by `onDashboardEscape` in src/infrastructure/tauriClient.ts.
+const ESCAPE_EVENT: &str = "dashboard-escape";
 const AWAKE_REASON: &str = "Workbranch agents are working";
 /// `kCGAnyInputEventType` (~0); the bindings have no name for it.
 const ANY_INPUT_EVENT: CGEventType = CGEventType(u32::MAX);
@@ -226,10 +230,12 @@ pub(crate) struct MacPlatform<R: Runtime> {
     lock: Option<ScreenLock>,
     saver: Option<ScreenSaverQuery>,
     dashboard: Dashboard,
+    /// Told of Enter and Escape on an interactive dashboard.
+    on_key: OnKey,
 }
 
 impl<R: Runtime> MacPlatform<R> {
-    pub(crate) fn new(app: AppHandle<R>, lock: Option<ScreenLock>) -> Self {
+    pub(crate) fn new(app: AppHandle<R>, lock: Option<ScreenLock>, on_key: OnKey) -> Self {
         Self {
             app,
             system: None,
@@ -237,6 +243,7 @@ impl<R: Runtime> MacPlatform<R> {
             lock,
             saver: ScreenSaverQuery::probe(),
             dashboard: Dashboard::default(),
+            on_key,
         }
     }
 }
@@ -274,11 +281,23 @@ impl<R: Runtime> Platform for MacPlatform<R> {
     }
 
     fn show_dashboard(&mut self, mode: Mode) {
+        if mode == Mode::Interactive {
+            keys::watch(&self.app, &self.on_key);
+        }
         self.dashboard.show(&self.app, mode, raise);
     }
 
     fn hide_dashboard(&mut self) {
-        self.dashboard.hide(&self.app);
+        keys::unwatch(&self.app);
+        if self.dashboard.hide(&self.app) {
+            focus::hand_back(&self.app);
+        }
+    }
+
+    fn ask_page(&mut self, label: &str, serial: u64) {
+        // A page that cannot be told does not answer, and the machine closes.
+        let target = EventTarget::webview_window(label);
+        let _ = self.app.emit_to(target, ESCAPE_EVENT, serial);
     }
 
     fn lock_screen(&mut self) {
@@ -393,8 +412,8 @@ fn observe_distributed<R: Runtime>(
 }
 
 /// Moves a dashboard window above the lock screen and the screen saver on
-/// every display (COMP002 R1). The window never takes the keyboard: while
-/// the screen is locked, keys belong to the lock screen's password field.
+/// every display (COMP002 R1). Raising never takes the keyboard: while the
+/// screen is locked, keys belong to the lock screen's password field.
 fn raise<R: Runtime>(window: WebviewWindow<R>, mode: Mode) {
     let target = window.clone();
     let _ = window.run_on_main_thread(move || {
@@ -415,8 +434,8 @@ fn raise<R: Runtime>(window: WebviewWindow<R>, mode: Mode) {
         );
         ns_window.setCanBecomeVisibleWithoutLogin(true);
         // Over the lock screen a click goes through to it; input takes the
-        // dashboard down within a sample anyway. A preview keeps its clicks,
-        // so they never land in an app underneath.
+        // dashboard down within a sample anyway. An interactive one keeps its
+        // clicks, so they never land in an app underneath.
         ns_window.setIgnoresMouseEvents(mode == Mode::Live);
         ns_window.orderFrontRegardless();
         let number = ns_window.windowNumber();

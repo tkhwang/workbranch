@@ -249,3 +249,41 @@ describe("buildDashboardModel", () => {
 		expect(model.layout.overflow).toEqual([]);
 	});
 });
+
+describe("every live task, for the number keys", () => {
+	const model = (details: boolean) =>
+		buildDashboardModel(
+			state([task("done"), task("asking"), task("old"), task("new")]),
+			[
+				session("old", "running", { stateChangedAt: 110 }),
+				session("done", "finished"),
+				session("new", "running", {
+					activity: "Edit store.rs",
+					stateChangedAt: 120,
+					todos: { total: 3, done: 1, active: "fix the store" },
+				}),
+				session("asking", "waiting"),
+			],
+			NOW,
+			details,
+		);
+
+	it("lists tasks in the board's order, rings first", () => {
+		const { tasks, layout } = model(false);
+		expect(tasks.map((ring) => ring.title)).toEqual([
+			"asking",
+			"new",
+			"old",
+			"done",
+		]);
+		expect([...layout.rings, ...layout.overflow]).toEqual(tasks);
+	});
+
+	it("keeps every work text out of the list unless details are on", () => {
+		expect(JSON.stringify(model(false).tasks)).not.toMatch(/store/);
+		expect(model(true).tasks[1]?.sessions[0]).toMatchObject({
+			activity: "Edit store.rs",
+			progress: { total: 3, done: 1, active: "fix the store" },
+		});
+	});
+});

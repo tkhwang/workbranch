@@ -19,6 +19,7 @@ const summary: MenuSummary = {
 
 const controls = {
 	status: "Ready",
+	onOpenDashboard: () => undefined,
 	onCheckUpdates: () => undefined,
 	updateAvailable: false,
 	onQuit: () => undefined,
@@ -54,7 +55,10 @@ describe("agent primitives", () => {
 			expect(html).not.toContain('aria-label="Refresh tasks"');
 			expect(html).toContain('aria-label="Check for updates"');
 			expect(html).toContain('class="agent-update-glyph"');
-			expect(html.match(/class="agent-control[ "]/g)).toHaveLength(2);
+			expect(html.match(/class="agent-control[ "]/g)).toHaveLength(3);
+			expect(html).toMatch(
+				/<button aria-label="Open dashboard"[^>]*title="Open dashboard"/,
+			);
 			expect(html).not.toContain("data-update-available");
 			expect(html).toContain('aria-label="Quit Companion"');
 			expect(html).toContain('role="status"');

@@ -24,7 +24,7 @@ import {
 	migrateRuntime,
 	onRootChanged,
 	onWindowFocused,
-	previewScreensaver,
+	openDashboard,
 	quitCompanion,
 	refreshRoot,
 	refreshStatus,
@@ -214,6 +214,14 @@ export function App() {
 		void quitCompanion().catch(showError);
 	}, [showError, showStatus, tauriRuntimeAvailable]);
 
+	const handleOpenDashboard = useCallback(() => {
+		if (!tauriRuntimeAvailable) {
+			showStatus(TAURI_RUNTIME_UNAVAILABLE);
+			return;
+		}
+		void openDashboard().catch(showError);
+	}, [showError, showStatus, tauriRuntimeAvailable]);
+
 	const handleTaskAction = useCallback(
 		async (root: string, task: Task, kind: TaskActionKind) => {
 			if (!tauriRuntimeAvailable) {
@@ -345,6 +353,7 @@ export function App() {
 				status={status}
 				onCheckUpdates={handleCheckUpdates}
 				updateAvailable={updateAvailable}
+				onOpenDashboard={handleOpenDashboard}
 				onQuit={handleQuit}
 			/>
 			<StatusAlert
@@ -453,13 +462,7 @@ export function App() {
 					launchAtLoginLoading={launchAtLoginLoading}
 					onLaunchAtLoginChange={(enabled) => void updateLaunchAtLogin(enabled)}
 					onPreferencesChange={(next) => void updatePreferences(next)}
-					onScreensaverPreview={() => {
-						if (!tauriRuntimeAvailable) {
-							showStatus(TAURI_RUNTIME_UNAVAILABLE);
-							return;
-						}
-						void previewScreensaver().catch(showError);
-					}}
+					onScreensaverOpen={handleOpenDashboard}
 				/>
 			) : null}
 			{model.errors.map((error) => (

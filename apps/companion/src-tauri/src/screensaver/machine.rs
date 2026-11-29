@@ -101,7 +101,7 @@ pub(crate) fn is_working(document: &str) -> bool {
     })
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Event {
     Config(Config),
     /// Whether agents work, from a runtime document that was read.
@@ -124,11 +124,21 @@ pub(crate) enum Event {
         locked: bool,
         saver: Option<bool>,
     },
-    /// Settings asked to show the dashboard now (COMP001 R12).
-    Preview,
+    /// The menu bar panel or Settings asked for an interactive dashboard.
+    Open,
+    /// Enter or the close button, on an interactive dashboard.
+    Close,
+    /// Escape, in the interactive window with this label, at this time on the
+    /// samples' clock.
+    Escape {
+        at: Duration,
+        label: String,
+    },
+    /// The page took this Escape as a step back.
+    EscapeHandled(u64),
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Action {
     /// Keeps the system from idle sleep, so agents go on working, with the
     /// screen locked or not (COMP001 R2), and so a covering dashboard stays
@@ -145,8 +155,14 @@ pub(crate) enum Action {
     /// Asks for the session lock, so the dashboard never covers a screen
     /// saver that would end without a password (COMP002 R3).
     LockScreen,
-    /// Shows the dashboard as a preview: input closes it, nothing locks.
-    ShowPreview,
+    /// Shows the dashboard at the desk, taking the keyboard: only its own
+    /// keys, a lock or the screen saver close it, and nothing locks.
+    ShowInteractive,
+    /// Asks the page in this window to step back for an Escape, or to close.
+    AskPage {
+        label: String,
+        serial: u64,
+    },
 }
 
 /// How often the session is read while agents work.
@@ -154,6 +170,11 @@ pub(crate) const IDLE_POLL: Duration = Duration::from_secs(1);
 /// How often it is read while the dashboard shows or a lock is awaited, to
 /// catch input and the lock quickly.
 pub(crate) const INPUT_POLL: Duration = Duration::from_millis(250);
+/// How often it is read while a page is asked about an Escape.
+pub(crate) const ESCAPE_POLL: Duration = Duration::from_millis(50);
+/// How long a page may take to answer an Escape. A page that does not has
+/// stopped, and the dashboard over every display closes.
+pub(crate) const ESCAPE_GRACE: Duration = Duration::from_millis(500);
 /// How long input must pause, with the screen saver or the lock screen up,
 /// before the dashboard shows. Someone typing the password keeps it away;
 /// the screen saver itself starts after a far longer pause, so it is
@@ -178,9 +199,6 @@ pub(crate) const LOCK_ATTEMPTS: u8 = 3;
 /// screen (~1 s), so a stray reading while macOS raises the lock screen
 /// never takes it straight down again.
 pub(crate) const LIVE_GRACE_SAMPLES: u8 = 4;
-/// Samples a preview ignores input for, so the click that opened it and the
-/// hand still on the mouse do not close it at once (~2 s).
-pub(crate) const PREVIEW_GRACE_SAMPLES: u8 = 8;
 
 /// What covers the screen, with the samples taken since it showed.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -188,7 +206,14 @@ enum Shown {
     #[default]
     Nothing,
     Live(u8),
-    Preview(u8),
+    Interactive,
+}
+
+/// An Escape the page has not answered.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct PendingEscape {
+    serial: u64,
+    at: Duration,
 }
 
 /// Where the lock asked for under a running screen saver stands.
@@ -230,6 +255,11 @@ pub(crate) struct Machine {
     /// Whether the display is held on.
     display: bool,
     shown: Shown,
+    /// Set only while an interactive dashboard shows.
+    escape: Option<PendingEscape>,
+    /// Escapes asked about so far; never reset, so a late answer to an old
+    /// one never matches a new one.
+    escapes: u64,
     lock_request: LockRequest,
     /// The latest idle sample; dropped whenever nothing is sampled, since an
     /// old reading would look like input.
@@ -351,7 +381,14 @@ impl Machine {
                 input = self.read_session(idle, locked, saver);
                 sampled_at = Some(at);
             }
-            Event::Preview => {}
+            Event::Open => {
+                if !self.locked {
+                    // Whoever asked is at the desk, whatever a missed stop
+                    // notification left behind.
+                    self.saver = false;
+                }
+            }
+            Event::Close | Event::Escape { .. } | Event::EscapeHandled(_) => {}
         }
         self.track_cover_without_work(sampled_at);
         let covered = self.covered();
@@ -363,17 +400,29 @@ impl Machine {
 
         let mut actions = Vec::new();
         match self.shown {
-            Shown::Preview(samples) if sampled => {
-                // A preview answers only to input after its grace, and to a
-                // lock.
-                let samples = samples.saturating_add(1);
-                self.shown = Shown::Preview(samples);
-                if (input && samples > PREVIEW_GRACE_SAMPLES) || self.locked {
+            Shown::Interactive => {
+                // It gives way to the screen saver and the lock screen, where
+                // the cover decides, and otherwise closes only when told.
+                if self.away() || self.told_to_close(&event) {
                     self.shown = Shown::Nothing;
+                    self.escape = None;
                     actions.push(Action::HideDashboard);
+                } else if matches!(event, Event::Open) {
+                    // A window that failed to open gets another try; the
+                    // ones already up stay as they are.
+                    actions.push(Action::ShowInteractive);
+                } else if let Event::Escape { at, label } = event {
+                    self.escapes += 1;
+                    self.escape = Some(PendingEscape {
+                        serial: self.escapes,
+                        at,
+                    });
+                    actions.push(Action::AskPage {
+                        label,
+                        serial: self.escapes,
+                    });
                 }
             }
-            Shown::Preview(_) => {}
             Shown::Live(_) if !self.may_show() => {
                 self.shown = Shown::Nothing;
                 actions.push(Action::HideDashboard);
@@ -388,11 +437,9 @@ impl Machine {
                 }
             }
             Shown::Live(_) => {}
-            Shown::Nothing if matches!(event, Event::Preview) => {
-                self.shown = Shown::Preview(0);
-                // The first sample sets the baseline input is measured from.
-                self.idle = None;
-                actions.push(Action::ShowPreview);
+            Shown::Nothing if matches!(event, Event::Open) => {
+                self.shown = Shown::Interactive;
+                actions.push(Action::ShowInteractive);
             }
             Shown::Nothing => {
                 let paused = self.idle.is_some_and(|idle| idle >= SHOW_AFTER);
@@ -432,6 +479,27 @@ impl Machine {
         actions
     }
 
+    /// Whether the event closes an interactive dashboard. The page answers an
+    /// Escape by stepping back or by closing; with no answer in time, or a
+    /// second Escape before one, the dashboard closes: two Escapes close it
+    /// from any screen, and a stopped page must not hold the displays.
+    fn told_to_close(&mut self, event: &Event) -> bool {
+        match event {
+            Event::Close => true,
+            Event::Escape { .. } => self.escape.is_some(),
+            Event::EscapeHandled(serial) => {
+                if self.escape.is_some_and(|asked| asked.serial == *serial) {
+                    self.escape = None;
+                }
+                false
+            }
+            Event::Sample { at, .. } => self
+                .escape
+                .is_some_and(|asked| at.saturating_sub(asked.at) >= ESCAPE_GRACE),
+            _ => false,
+        }
+    }
+
     /// Asks for the lock, again every `LOCK_WAIT_SAMPLES` readings that do
     /// not find it, up to `LOCK_ATTEMPTS` times. A lock that never lands is
     /// left to macOS, which locks on its own once its password delay ends;
@@ -467,13 +535,15 @@ impl Machine {
         self.shown != Shown::Nothing
     }
 
-    pub(crate) fn previewing(&self) -> bool {
-        matches!(self.shown, Shown::Preview(_))
+    pub(crate) fn interactive(&self) -> bool {
+        self.shown == Shown::Interactive
     }
 
     /// When to read the session next; `None` while nothing could change.
     pub(crate) fn poll_interval(&self) -> Option<Duration> {
-        if self.showing() || matches!(self.lock_request, LockRequest::Awaiting { .. }) {
+        if self.escape.is_some() {
+            Some(ESCAPE_POLL)
+        } else if self.showing() || matches!(self.lock_request, LockRequest::Awaiting { .. }) {
             Some(INPUT_POLL)
         } else if self.keeps_awake() || self.covered() {
             Some(IDLE_POLL)

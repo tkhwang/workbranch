@@ -14,7 +14,7 @@ import {
 	type ScreensaverConfig,
 } from "../src/application/screensaver";
 import {
-	previewScreensaver,
+	openDashboard,
 	readScreensaverStatus,
 	refreshScreensaver,
 } from "../src/infrastructure/tauriClient";
@@ -38,7 +38,7 @@ type FieldProps = {
 type PickerProps = {
 	readonly value: ScreensaverConfig;
 	readonly onChange: (config: ScreensaverConfig) => void;
-	readonly onPreview: () => void;
+	readonly onOpen: () => void;
 	readonly children?: ReactNode;
 };
 
@@ -86,7 +86,7 @@ describe("ScreensaverSettings", () => {
 			<ScreensaverSettings
 				value={DEFAULT_SCREENSAVER}
 				onChange={() => undefined}
-				onPreview={() => undefined}
+				onOpen={() => undefined}
 			/>,
 		);
 		expect(html).toMatch(/id="screensaver-enabled"(?![^>]*checked)/);
@@ -98,7 +98,7 @@ describe("ScreensaverSettings", () => {
 			<ScreensaverSettings
 				value={{ enabled: true, showMessages: false }}
 				onChange={() => undefined}
-				onPreview={() => undefined}
+				onOpen={() => undefined}
 			/>,
 		);
 		expect(html).not.toContain("<select");
@@ -112,7 +112,7 @@ describe("ScreensaverSettings", () => {
 		const element = ScreensaverSettings({
 			value: DEFAULT_SCREENSAVER,
 			onChange: (config) => changes.push(config),
-			onPreview: () => undefined,
+			onOpen: () => undefined,
 		});
 		findField(element, "screensaver-enabled")?.onChange?.({
 			currentTarget: { checked: true, value: "on" },
@@ -125,7 +125,7 @@ describe("ScreensaverSettings", () => {
 			<ScreensaverSettings
 				value={DEFAULT_SCREENSAVER}
 				onChange={() => undefined}
-				onPreview={() => undefined}
+				onOpen={() => undefined}
 			/>,
 		);
 		expect(html).toMatch(/id="screensaver-show-messages"(?![^>]*checked)/);
@@ -139,7 +139,7 @@ describe("ScreensaverSettings", () => {
 		const element = ScreensaverSettings({
 			value: DEFAULT_SCREENSAVER,
 			onChange: (config) => changes.push(config),
-			onPreview: () => undefined,
+			onOpen: () => undefined,
 		});
 		findField(element, "screensaver-show-messages")?.onChange?.({
 			currentTarget: { checked: true, value: "on" },
@@ -164,7 +164,7 @@ describe("SettingsPanel screen saver section", () => {
 				launchAtLoginLoading={false}
 				onLaunchAtLoginChange={() => undefined}
 				onPreferencesChange={() => undefined}
-				onScreensaverPreview={() => undefined}
+				onScreensaverOpen={() => undefined}
 			/>,
 		);
 		expect(html).toContain("04 · Screen Saver");
@@ -187,7 +187,7 @@ describe("SettingsPanel screen saver section", () => {
 			launchAtLoginLoading: false,
 			onLaunchAtLoginChange: () => undefined,
 			onPreferencesChange: (next) => calls.push(next),
-			onScreensaverPreview: () => undefined,
+			onScreensaverOpen: () => undefined,
 		});
 		const edited = { enabled: true };
 		findPicker(element)?.onChange(edited);
@@ -229,13 +229,13 @@ type ButtonProps = {
 	readonly "aria-label"?: string;
 };
 
-function findPreviewButton(node: ReactNode): ButtonProps | undefined {
+function findOpenButton(node: ReactNode): ButtonProps | undefined {
 	let found: ButtonProps | undefined;
 	const visit = (child: ReactNode): void => {
 		if (!isValidElement<ButtonProps>(child)) return;
 		if (
 			child.type === "button" &&
-			child.props["aria-label"] === "Preview the dashboard"
+			child.props["aria-label"] === "Open the dashboard"
 		)
 			found = child.props;
 		Children.forEach(child.props.children, visit);
@@ -244,35 +244,35 @@ function findPreviewButton(node: ReactNode): ButtonProps | undefined {
 	return found;
 }
 
-describe("Screen saver preview", () => {
-	it("offers a preview button even while the feature is off", () => {
+describe("Opening the dashboard", () => {
+	it("offers an open button even while the feature is off", () => {
 		const html = renderToStaticMarkup(
 			<ScreensaverSettings
 				value={DEFAULT_SCREENSAVER}
 				onChange={() => undefined}
-				onPreview={() => undefined}
+				onOpen={() => undefined}
 			/>,
 		);
 		expect(html).toMatch(
-			/<button[^>]*aria-label="Preview the dashboard"(?![^>]*disabled)[^>]*type="button"/,
+			/<button[^>]*aria-label="Open the dashboard"(?![^>]*disabled)[^>]*type="button"/,
 		);
 	});
 
-	it("asks for a preview when the button is pressed", () => {
-		let previews = 0;
+	it("opens the dashboard when the button is pressed", () => {
+		let opens = 0;
 		const element = ScreensaverSettings({
 			value: DEFAULT_SCREENSAVER,
 			onChange: () => undefined,
-			onPreview: () => {
-				previews += 1;
+			onOpen: () => {
+				opens += 1;
 			},
 		});
-		findPreviewButton(element)?.onClick?.();
-		expect(previews).toBe(1);
+		findOpenButton(element)?.onClick?.();
+		expect(opens).toBe(1);
 	});
 
-	it("passes the preview request up from the settings panel", () => {
-		let previews = 0;
+	it("passes the open request up from the settings panel", () => {
+		let opens = 0;
 		const element = SettingsPanel({
 			category: "screen-saver",
 			claudeLimitRelay: {
@@ -286,18 +286,18 @@ describe("Screen saver preview", () => {
 			launchAtLoginLoading: false,
 			onLaunchAtLoginChange: () => undefined,
 			onPreferencesChange: () => undefined,
-			onScreensaverPreview: () => {
-				previews += 1;
+			onScreensaverOpen: () => {
+				opens += 1;
 			},
 		});
-		findPicker(element)?.onPreview();
-		expect(previews).toBe(1);
+		findPicker(element)?.onOpen();
+		expect(opens).toBe(1);
 	});
 
-	it("invokes the Rust preview command", async () => {
+	it("invokes the Rust open command", async () => {
 		tauri.invoke.mockReset();
 		tauri.invoke.mockResolvedValue(undefined);
-		await previewScreensaver();
-		expect(tauri.invoke).toHaveBeenCalledWith("screensaver_preview");
+		await openDashboard();
+		expect(tauri.invoke).toHaveBeenCalledWith("screensaver_open");
 	});
 });

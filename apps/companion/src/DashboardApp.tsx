@@ -10,9 +10,11 @@ import {
 	loadCompanionPreferenceStore,
 	readCompanionPreferences,
 } from "./application/preferences";
+import { useDashboardNav } from "./application/useDashboardNav";
 import { useRuntimeSessions } from "./application/useRuntimeSessions";
 import type { GlobalState } from "./domain/model";
 import {
+	closeDashboard,
 	onRootChanged,
 	readScreensaverStatus,
 	refreshRoot,
@@ -21,10 +23,16 @@ import {
 import { startWorkspaceMonitor } from "./infrastructure/workspaceMonitor";
 import { Dashboard } from "./ui/Dashboard";
 
-/** Mirrors the preview label prefix in src-tauri/src/screensaver/windows.rs. */
-const PREVIEW_LABEL_PREFIX = "dashboard-preview-";
+/** Mirrors the interactive label prefix in src-tauri/src/screensaver/windows.rs. */
+const INTERACTIVE_LABEL_PREFIX = "dashboard-interactive-";
 const LIST_HEARTBEAT_MS = 5 * 60 * 1000;
 const EMPTY_STATE: GlobalState = { projects: [], errors: [] };
+
+// Closing that fails leaves the dashboard up; Enter and Esc, which Rust
+// handles, still close it.
+function requestClose(): void {
+	void closeDashboard().catch(() => undefined);
+}
 
 function useNow(): Date {
 	const [now, setNow] = useState(() => new Date());
@@ -37,11 +45,11 @@ function useNow(): Date {
 
 export function DashboardApp() {
 	const tauriAvailable = isTauri();
-	const [preview] = useState(
-		() =>
-			tauriAvailable &&
-			getCurrentWebviewWindow().label.startsWith(PREVIEW_LABEL_PREFIX),
-	);
+	// This window's label when it is an interactive dashboard.
+	const [interactiveLabel] = useState(() => {
+		const label = tauriAvailable ? getCurrentWebviewWindow().label : "";
+		return label.startsWith(INTERACTIVE_LABEL_PREFIX) ? label : undefined;
+	});
 	const [state, setState] = useState<GlobalState>(EMPTY_STATE);
 	const stateRef = useRef<GlobalState>(EMPTY_STATE);
 	const [preferences, setPreferences] = useState(DEFAULT_COMPANION_PREFERENCES);
@@ -116,14 +124,17 @@ export function DashboardApp() {
 		() => buildDashboardModel(state, runtime.sessions, nowSeconds, showDetails),
 		[state, runtime.sessions, nowSeconds, showDetails],
 	);
+	const taskKeys = useMemo(() => model.tasks.map((task) => task.key), [model]);
+	const view = useDashboardNav(interactiveLabel, taskKeys);
 	return (
 		<Dashboard
 			font={preferences.font}
 			lockAvailable={lockAvailable}
 			model={model}
 			now={now}
-			preview={preview}
 			theme={preferences.theme}
+			view={view}
+			{...(interactiveLabel === undefined ? {} : { onClose: requestClose })}
 		/>
 	);
 }

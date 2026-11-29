@@ -1,14 +1,23 @@
 // The full-screen dashboard (COMP001): a clock and the active total with
 // per-state counts on top, the tasks as rings below (COMP004 R5, R6).
-// View-only: any input locks the Mac before this page could act on it, so it
-// renders no controls.
+// Over the lock screen it is view-only: input takes it down before this page
+// could act on it, so it renders no controls there.
 import type {
 	DashboardColumnKey,
 	DashboardModel,
 } from "../application/dashboard";
 import type { DashboardLayout } from "../application/dashboardLayout";
+import {
+	type DashboardView,
+	OVERVIEW,
+	taskNumber,
+	viewPage,
+} from "../application/dashboardNav";
 import type { CompanionFont, CompanionTheme } from "../application/preferences";
 import type { RingModel } from "../application/ring";
+import { DashboardAll } from "./DashboardAll";
+import { DashboardControls } from "./DashboardControls";
+import { DashboardDetail } from "./DashboardDetail";
 import { DashboardRing, formatElapsed, summaryLine } from "./DashboardRing";
 import { SegmentClock } from "./SegmentClock";
 
@@ -56,18 +65,35 @@ type DashboardProps = {
 	readonly font?: CompanionFont;
 	/** Shown only when the Mac really locks under the dashboard (COMP001 R7). */
 	readonly lockAvailable: boolean;
-	/** Opened from Settings: input closes it, nothing locks (R12). */
-	readonly preview?: boolean;
+	/** Given only to an interactive dashboard, opened at the desk. */
+	readonly onClose?: () => void;
+	/** What an interactive dashboard shows. */
+	readonly view?: DashboardView;
 };
 
+/** Number keys by task key; undefined over the lock screen. */
+type TaskNumbers = ReadonlyMap<string, number>;
+
+function taskNumbers(tasks: readonly RingModel[], page: number): TaskNumbers {
+	return new Map(
+		tasks.flatMap((task, index) => {
+			const number = taskNumber(index, page);
+			return number === undefined ? [] : [[task.key, number] as const];
+		}),
+	);
+}
+
 // Tasks without a ring, in one line under the rings: each by its branch and
-// how long it has been in its state.
+// how long it has been in its state. With numbers, what its turn left is one
+// key away, so the line keeps its room for the numbers.
 function More({
 	tasks,
 	now,
+	numbers,
 }: {
 	readonly tasks: readonly RingModel[];
 	readonly now: number;
+	readonly numbers: TaskNumbers | undefined;
 }) {
 	if (tasks.length === 0) return null;
 	return (
@@ -76,10 +102,15 @@ function More({
 			{tasks.map((task) => (
 				<span key={task.key}>
 					{" · "}
+					{numbers?.has(task.key) ? (
+						<kbd className="task-number">{numbers.get(task.key)}</kbd>
+					) : null}
 					<span className="rings-more-name">{task.title}</span>{" "}
 					<span className="rings-more-status" data-state={task.state}>
 						{COUNT_LABELS[task.state]} {formatElapsed(now - task.since)}
-						{task.state === "finished" && task.summary !== undefined
+						{numbers === undefined &&
+						task.state === "finished" &&
+						task.summary !== undefined
 							? ` · ${summaryLine(task.summary)}`
 							: ""}
 					</span>
@@ -92,9 +123,11 @@ function More({
 function Rings({
 	layout,
 	now,
+	numbers,
 }: {
 	readonly layout: DashboardLayout<RingModel>;
 	readonly now: number;
+	readonly numbers: TaskNumbers | undefined;
 }) {
 	if (layout.rings.length === 0)
 		return <p className="rings-empty">진행 중인 작업 없음</p>;
@@ -110,13 +143,46 @@ function Rings({
 					<DashboardRing
 						key={ring.key}
 						now={now}
+						number={numbers?.get(ring.key)}
 						ring={ring}
 						size={layout.mode === "large" ? "large" : "compact"}
 					/>
 				))}
 			</section>
-			<More now={now} tasks={layout.overflow} />
+			<More now={now} numbers={numbers} tasks={layout.overflow} />
 		</>
+	);
+}
+
+// The screen under the header: one task, every task, or else the rings.
+function Body({
+	model,
+	now,
+	numbers,
+	view,
+}: {
+	readonly model: DashboardModel;
+	readonly now: number;
+	readonly numbers: TaskNumbers | undefined;
+	readonly view: DashboardView;
+}) {
+	if (view.kind === "all")
+		return (
+			<DashboardAll
+				now={now}
+				numbers={numbers}
+				page={view.page}
+				tasks={model.tasks}
+			/>
+		);
+	const task =
+		view.kind === "detail"
+			? model.tasks.find((candidate) => candidate.key === view.key)
+			: undefined;
+	return task === undefined ? (
+		<Rings layout={model.layout} now={now} numbers={numbers} />
+	) : (
+		<DashboardDetail now={now} number={numbers?.get(task.key)} task={task} />
 	);
 }
 
@@ -126,18 +192,22 @@ export function Dashboard({
 	theme,
 	font,
 	lockAvailable,
-	preview = false,
+	onClose,
+	view = OVERVIEW,
 }: DashboardProps) {
 	return (
-		<main className="dashboard" data-font={font} data-theme={theme}>
+		<main
+			className="dashboard"
+			data-font={font}
+			data-interactive={onClose === undefined ? undefined : ""}
+			data-theme={theme}
+		>
 			<header className="dashboard-top">
 				<div className="dashboard-time">
 					<SegmentClock now={now} />
 					<div className="dashboard-time-meta">
 						<span className="dashboard-date">{dateLabel(now)}</span>
-						{preview ? (
-							<span className="dashboard-lock">미리 보기 · 입력하면 닫힘</span>
-						) : lockAvailable ? (
+						{lockAvailable && onClose === undefined ? (
 							<span className="dashboard-lock">
 								<LockIcon />
 								화면 잠김
@@ -158,7 +228,23 @@ export function Dashboard({
 					))}
 				</dl>
 			</header>
-			<Rings layout={model.layout} now={Math.floor(now.getTime() / 1000)} />
+			<Body
+				model={model}
+				now={Math.floor(now.getTime() / 1000)}
+				numbers={
+					onClose === undefined
+						? undefined
+						: taskNumbers(model.tasks, viewPage(view))
+				}
+				view={onClose === undefined ? OVERVIEW : view}
+			/>
+			{onClose === undefined ? null : (
+				<DashboardControls
+					onClose={onClose}
+					tasks={model.tasks.length}
+					view={view}
+				/>
+			)}
 		</main>
 	);
 }

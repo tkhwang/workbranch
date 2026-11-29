@@ -63,9 +63,35 @@ export async function refreshMenuBar(): Promise<void> {
 	await invoke("menu_bar_refresh");
 }
 
-/** Shows the dashboard now as a preview that input closes (COMP001 R12). */
-export async function previewScreensaver(): Promise<void> {
-	await invoke("screensaver_preview");
+/** Opens an interactive dashboard, whether or not the feature is on. */
+export async function openDashboard(): Promise<void> {
+	await invoke("screensaver_open");
+}
+
+/** Closes the interactive dashboard; only its own windows may ask. */
+export async function closeDashboard(): Promise<void> {
+	await invoke("screensaver_close");
+}
+
+/**
+ * Escape in the dashboard window with this label, with the serial to answer
+ * with. Bound to the window: a plain listener would also hear an Escape meant
+ * for another display's dashboard.
+ */
+export async function onDashboardEscape(
+	label: string,
+	callback: (serial: number) => void,
+): Promise<() => void> {
+	return listen<number>(
+		"dashboard-escape",
+		(event) => callback(event.payload),
+		{ target: { kind: "WebviewWindow", label } },
+	);
+}
+
+/** Tells Rust the page stepped back for this Escape. */
+export async function answerDashboardEscape(serial: number): Promise<void> {
+	await invoke("screensaver_escape_handled", { serial });
 }
 
 export type ScreensaverStatus = {

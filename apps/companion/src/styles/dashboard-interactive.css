@@ -1,0 +1,351 @@
+/* What only an interactive dashboard shows. The controls sit in the page's
+   5vh margins, so nothing on the dashboard moves to make room for them. */
+
+.dashboard[data-interactive] {
+	cursor: default;
+	position: relative;
+}
+
+.dashboard-close {
+	align-items: center;
+	background: none;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	color: var(--muted);
+	cursor: pointer;
+	display: inline-flex;
+	font: inherit;
+	font-size: clamp(16px, 2.4vh, 30px);
+	height: 3.6vh;
+	justify-content: center;
+	line-height: 1;
+	position: absolute;
+	right: 1.2vw;
+	top: 0.8vh;
+	width: 3.6vh;
+}
+
+.dashboard-close:hover {
+	border-color: var(--line);
+	color: var(--text);
+}
+
+.dashboard-keys {
+	bottom: 1.2vh;
+	color: var(--faint);
+	font-size: clamp(10px, 1.4vh, 18px);
+	left: 0;
+	margin: 0;
+	position: absolute;
+	right: 0;
+	text-align: center;
+}
+
+.dashboard-keys kbd {
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	color: var(--muted);
+	font: inherit;
+	padding: 0 0.5em;
+}
+
+.task-number {
+	border: 1px solid var(--line-strong);
+	border-radius: 0.25em;
+	color: var(--dashboard-ink);
+	flex: none;
+	font: inherit;
+	font-size: 0.75em;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	line-height: 1.3;
+	padding: 0 0.4em;
+}
+
+.ring .task-number {
+	font-size: clamp(13px, 2vh, 26px);
+}
+
+.rings-more .task-number {
+	margin-right: 0.5em;
+}
+
+/* Numbers are read off this line, so it wraps before it cuts one. */
+.dashboard[data-interactive] .rings-more {
+	flex: none;
+	white-space: normal;
+}
+
+.dashboard[data-interactive] .rings-more > span {
+	display: inline-block;
+	white-space: pre;
+}
+
+/* One task: its ring beside its sessions, or above them when upright. */
+.detail {
+	/* Sized by the narrower side, so an upright display fits the same list. */
+	--unit: min(1vh, 1vw);
+	align-items: center;
+	display: grid;
+	flex: 1;
+	gap: 2vh 4vw;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	min-height: 0;
+}
+
+.detail .ring {
+	justify-self: center;
+	width: min(100%, 60vh);
+}
+
+.detail-sessions {
+	min-width: 0;
+}
+
+.detail-sessions-title {
+	color: var(--muted);
+	font-size: clamp(13px, calc(2 * var(--unit)), 26px);
+	font-weight: 600;
+	margin: 0 0 calc(1.4 * var(--unit));
+}
+
+.detail-session-list {
+	display: flex;
+	flex-direction: column;
+	gap: calc(1.2 * var(--unit));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.detail-session {
+	--tone: var(--runtime-unknown);
+	background: var(--surface-1);
+	border: 1px solid var(--line);
+	border-left: 3px solid var(--tone);
+	border-radius: 6px;
+	padding: calc(1.1 * var(--unit)) 1vw;
+}
+
+.detail-session[data-state="running"] {
+	--tone: var(--runtime-running);
+}
+
+.detail-session[data-state="waiting"] {
+	--tone: var(--runtime-waiting);
+}
+
+.detail-session[data-state="finished"] {
+	--tone: var(--runtime-finished);
+}
+
+.detail-session[data-state="error"] {
+	--tone: var(--blocked);
+}
+
+/* Not seen now: a broken edge and quiet words, whatever it last did. */
+.detail-session[data-state="unconfirmed"] {
+	border-left-style: dashed;
+}
+
+.detail-session-head {
+	align-items: center;
+	display: flex;
+	font-size: clamp(13px, calc(2 * var(--unit)), 26px);
+	gap: 1em;
+}
+
+.detail-session-agent {
+	align-items: center;
+	color: var(--dashboard-ink);
+	display: inline-flex;
+	flex: none;
+	font-weight: 600;
+	gap: 0.5em;
+}
+
+.detail-session-agent .provider-icon {
+	color: var(--dashboard-ink);
+	height: 1.1em;
+	width: 1.1em;
+}
+
+.detail-session-sub {
+	color: var(--faint);
+	font-size: 0.8em;
+	font-weight: 400;
+}
+
+.detail-session-state {
+	color: var(--tone);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail-session[data-state="unconfirmed"] .detail-session-state,
+.detail-session[data-state="idle"] .detail-session-state {
+	color: var(--muted);
+}
+
+.detail-session-time {
+	color: var(--muted);
+	flex: none;
+	font-variant-numeric: tabular-nums;
+	margin-left: auto;
+}
+
+.detail-session-facts,
+.detail-session-activity {
+	font-size: clamp(11px, calc(1.6 * var(--unit)), 21px);
+	margin: calc(0.6 * var(--unit)) 0 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail-session-facts {
+	color: var(--muted);
+}
+
+.detail-session-activity {
+	color: var(--faint);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Many sessions: one line each. */
+.detail-session-list[data-dense] {
+	gap: calc(0.6 * var(--unit));
+}
+
+.detail-session-list[data-dense] .detail-session {
+	align-items: baseline;
+	display: flex;
+	gap: 1em;
+	padding: calc(0.6 * var(--unit)) 1vw;
+}
+
+.detail-session-list[data-dense] .detail-session-head {
+	flex: 1 0 auto;
+	font-size: clamp(12px, calc(1.7 * var(--unit)), 22px);
+	max-width: 100%;
+}
+
+.detail-session-list[data-dense] .detail-session-facts {
+	margin: 0;
+	min-width: 0;
+}
+
+.detail-session-list[data-dense] .detail-session-activity {
+	display: none;
+}
+
+.detail-sessions-more {
+	color: var(--faint);
+	font-size: clamp(11px, calc(1.6 * var(--unit)), 21px);
+	margin: var(--unit) 0 0;
+}
+
+@media (orientation: portrait) {
+	.detail {
+		align-content: center;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.detail .ring {
+		width: 100%;
+	}
+
+	.detail .ring-face {
+		height: 28vh;
+		width: 28vh;
+	}
+}
+
+/* Every task, nine small rings to a page. */
+.all {
+	--unit: min(1vh, 1vw);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2vh;
+	min-height: 0;
+}
+
+.all-title {
+	color: var(--muted);
+	font-size: clamp(13px, 2vh, 26px);
+	font-weight: 600;
+	margin: 0;
+}
+
+.all-page {
+	color: var(--faint);
+	font-weight: 400;
+}
+
+.all-rings {
+	align-content: space-evenly;
+	display: grid;
+	flex: 1;
+	gap: 1.5vh 2vw;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	min-height: 0;
+}
+
+.all-rings .ring[data-size="compact"] .ring-face {
+	height: 17vh;
+	width: 17vh;
+}
+
+.all-rings .ring[data-size="compact"] .ring-name {
+	font-size: clamp(13px, calc(2.1 * var(--unit)), 28px);
+	max-width: calc(100% - 2.6em);
+}
+
+.all-rings .ring[data-size="compact"] .ring-pill {
+	font-size: clamp(11px, calc(1.6 * var(--unit)), 20px);
+}
+
+.all-rings .ring .task-number {
+	font-size: clamp(12px, calc(1.8 * var(--unit)), 24px);
+}
+
+/* The branch tells tasks apart, so a long one pushes the repo below it. */
+.all-rings .ring-branchline {
+	flex-wrap: wrap;
+	row-gap: 0.3vh;
+}
+
+.all-rings .ring-repo {
+	font-size: clamp(11px, calc(1.7 * var(--unit)), 22px);
+}
+
+.all-rings .ring-repo::before {
+	content: none;
+}
+
+/* Upright, a cell is too narrow for text beside its ring. */
+@media (orientation: portrait) {
+	.all-rings .ring[data-size="compact"] {
+		grid-template-areas:
+			"title"
+			"face";
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: center;
+	}
+
+	.all-rings .ring[data-size="compact"] .ring-title {
+		align-items: center;
+	}
+
+	.all-rings .ring[data-size="compact"] .ring-branchline {
+		justify-content: center;
+	}
+
+	.all-rings .ring[data-size="compact"] .ring-face {
+		height: min(12vh, 24vw);
+		width: min(12vh, 24vw);
+	}
+}

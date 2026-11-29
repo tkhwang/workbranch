@@ -4,6 +4,10 @@
 //! the preference store, screen-lock and screen-saver notifications and
 //! readings of the session, on one thread.
 
+#[cfg(target_os = "macos")]
+mod focus;
+#[cfg(target_os = "macos")]
+mod keys;
 mod machine;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -14,14 +18,14 @@ use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Runtime, State};
+use tauri::{AppHandle, Runtime, State, WebviewWindow};
 use tauri_plugin_store::StoreExt;
 
 use crate::menu_bar::PREFERENCES_STORE_FILE;
 use crate::runtime_service::{RuntimeService, RuntimeSnapshot};
 use machine::{Config, Event, Machine, is_working};
 use platform::{Platform, apply};
-use windows::Mode;
+use windows::{Mode, is_interactive};
 
 const CONFIG_KEY: &str = "screensaver";
 
@@ -34,7 +38,11 @@ enum Message {
     /// The macOS screen saver started or stopped.
     Saver(bool),
     DisplaysChanged,
-    Preview,
+    Open,
+    Close,
+    /// Escape in the window with this label.
+    Escape(String),
+    EscapeHandled(u64),
 }
 
 pub(crate) struct Screensaver {
@@ -77,6 +85,7 @@ pub(crate) fn start<R: Runtime>(app: &AppHandle<R>, runtime: &RuntimeService) ->
                 let _ = sender.send(Message::Saver(running));
             }
         });
+        focus::watch(app);
         let on_displays = Mutex::new(sender.clone());
         macos::watch_displays(app, move || {
             if let Ok(sender) = on_displays.lock() {
@@ -86,10 +95,23 @@ pub(crate) fn start<R: Runtime>(app: &AppHandle<R>, runtime: &RuntimeService) ->
     }
 
     let app = app.clone();
+    #[cfg(target_os = "macos")]
+    let on_key: keys::OnKey = {
+        let sender = Mutex::new(sender.clone());
+        std::sync::Arc::new(move |key, label| {
+            if let Ok(sender) = sender.lock() {
+                let _ = sender.send(match (key, label) {
+                    (keys::Key::Escape, Some(label)) => Message::Escape(label),
+                    // With no page to ask, Escape closes like Enter.
+                    (keys::Key::Enter | keys::Key::Escape, _) => Message::Close,
+                });
+            }
+        })
+    };
     std::thread::spawn(move || {
         // The platform holds an activity token that must stay on this thread.
         #[cfg(target_os = "macos")]
-        let platform = macos::MacPlatform::new(app.clone(), lock);
+        let platform = macos::MacPlatform::new(app.clone(), lock, on_key);
         #[cfg(not(target_os = "macos"))]
         let platform = platform::NoopPlatform;
         run(&app, &receiver, platform, lock_available);
@@ -158,14 +180,20 @@ fn run<R: Runtime>(
                 Some(_) => sample(&platform, started),
                 None => Event::Saver(running),
             },
-            Some(Message::Preview) => Event::Preview,
+            Some(Message::Open) => Event::Open,
+            Some(Message::Close) => Event::Close,
+            Some(Message::Escape(label)) => Event::Escape {
+                at: started.elapsed(),
+                label,
+            },
+            Some(Message::EscapeHandled(serial)) => Event::EscapeHandled(serial),
             Some(Message::DisplaysChanged) => {
                 // A display came, went or moved, or macOS re-announced the
                 // screens (it does on every brightness ramp of an XDR
                 // display): line the windows up with the displays, which
                 // leaves them alone when the layout is the same.
-                if machine.previewing() {
-                    platform.show_dashboard(Mode::Preview);
+                if machine.interactive() {
+                    platform.show_dashboard(Mode::Interactive);
                 } else if machine.showing() {
                     platform.show_dashboard(Mode::Live);
                 }
@@ -219,10 +247,37 @@ pub(crate) fn screensaver_status(screensaver: State<'_, Screensaver>) -> Screens
     }
 }
 
-/// Shows the dashboard now, as a preview that input only closes (COMP001 R12).
+/// Opens an interactive dashboard, whether or not the feature is on.
 #[tauri::command]
-pub(crate) fn screensaver_preview(screensaver: State<'_, Screensaver>) {
+pub(crate) fn screensaver_open(screensaver: State<'_, Screensaver>) {
     if let Ok(sender) = screensaver.wake.lock() {
-        let _ = sender.send(Message::Preview);
+        let _ = sender.send(Message::Open);
+    }
+}
+
+/// Closes the interactive dashboard, for its own close button only: every
+/// window may call this app's commands.
+#[tauri::command]
+pub(crate) fn screensaver_close(window: WebviewWindow, screensaver: State<'_, Screensaver>) {
+    if !is_interactive(window.label()) {
+        return;
+    }
+    if let Ok(sender) = screensaver.wake.lock() {
+        let _ = sender.send(Message::Close);
+    }
+}
+
+/// The page stepped back for this Escape, so the dashboard stays.
+#[tauri::command]
+pub(crate) fn screensaver_escape_handled(
+    window: WebviewWindow,
+    screensaver: State<'_, Screensaver>,
+    serial: u64,
+) {
+    if !is_interactive(window.label()) {
+        return;
+    }
+    if let Ok(sender) = screensaver.wake.lock() {
+        let _ = sender.send(Message::EscapeHandled(serial));
     }
 }
