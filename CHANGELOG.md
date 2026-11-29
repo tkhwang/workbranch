@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.44.0](https://github.com/tkhwang/workbranch/compare/v2.43.1...v2.44.0) (2026-11-29)
+
+
+### Features
+
+* **companion:** dashboard 를 키보드로 조작하는 hot key 더하기 ([54bc1a8](https://github.com/tkhwang/workbranch/commit/54bc1a81b16559d5d932ac8b78f56a12a198e0e9))
+
 ## [2.43.1](https://github.com/tkhwang/workbranch/compare/v2.43.0...v2.43.1) (2026-11-28)
 
 
