@@ -59,7 +59,7 @@ export function ScreensaverSettings({
 				/>
 			</SettingsRow>
 			<SettingsRow
-				description="Works while the switch is off, too. Opens on every display without locking; Enter, Esc or the close button closes it."
+				description="Works while the switch is off, too. Opens on every display without locking; Enter or the close button closes it; Esc steps back, and closes it from the overview."
 				title="Interactive dashboard"
 			>
 				<button aria-label="Open the dashboard" onClick={onOpen} type="button">

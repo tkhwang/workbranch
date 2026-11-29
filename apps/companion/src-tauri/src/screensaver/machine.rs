@@ -407,6 +407,10 @@ impl Machine {
                     self.shown = Shown::Nothing;
                     self.escape = None;
                     actions.push(Action::HideDashboard);
+                } else if matches!(event, Event::Open) {
+                    // A window that failed to open gets another try; the
+                    // ones already up stay as they are.
+                    actions.push(Action::ShowInteractive);
                 } else if let Event::Escape { at, label } = event {
                     self.escapes += 1;
                     self.escape = Some(PendingEscape {

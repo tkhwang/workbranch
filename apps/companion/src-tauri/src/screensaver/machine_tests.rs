@@ -887,10 +887,22 @@ fn a_screen_saver_stop_that_was_missed_does_not_close_a_dashboard_just_opened() 
 }
 
 #[test]
-fn opening_twice_changes_nothing() {
+fn opening_again_retries_windows_that_did_not_open() {
     let mut machine = interactive();
-    assert_eq!(machine.step(Event::Open), vec![]);
+    // Lining the windows up again leaves the ones already up alone.
+    assert_eq!(machine.step(Event::Open), vec![Action::ShowInteractive]);
     assert!(machine.interactive());
+}
+
+#[test]
+fn opening_again_does_not_answer_an_escape() {
+    let mut machine = interactive();
+    machine.step(escape(ms(1_000)));
+    assert_eq!(machine.step(Event::Open), vec![Action::ShowInteractive]);
+    assert_eq!(
+        machine.step(unlocked_at(ms(1_500))),
+        vec![Action::HideDashboard]
+    );
 }
 
 #[test]

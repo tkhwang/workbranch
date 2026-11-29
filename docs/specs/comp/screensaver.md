@@ -9,7 +9,7 @@
 - **자리 비움(away)**: 화면 잠김 || macOS 화면보호기 실행 중.
 - **무작업 덮임 시간**(`COVER_WITHOUT_WORK`, 30분): 자리 비움 중 작업 중이 아닌 시간의 상한. "자리 비움이 시작된 시각"과 "자리 비움 중 작업 중이 끝난 시각" 중 늦은 쪽부터 잰다. 시각은 세션 읽기마다 붙는 monotonic 시계(서비스 시작 기준)로 재므로, 상한은 그 조건이 된 뒤 첫 읽기부터 센다. 다하면 같은 자리 비움 동안에는 다시 덮지 않고, 그 사이 기능을 껐다 켜도 마찬가지다. 작업 중이 다시 시작되면 바로 덮고, 다시 끝나면 그때부터 새로 잰다. 잠금이 풀리면(자리 비움이 끝나면) 초기화된다.
 - **interactive dashboard**: 잠기지 않은 상태에서 사용자가 연 dashboard. 화면은 **기본**(링), **상세**(task 하나), **전체**(모든 task) 세 가지다.
-- **덮임(covered)**: 기능 켜짐 && 자리 비움 && (작업 중 || 무작업 덮임 시간이 남음). dashboard 와 디스플레이 유지는 덮임 동안에만 있다.
+- **덮임(covered)**: 기능 켜짐 && 자리 비움 && (작업 중 || 무작업 덮임 시간이 남음). 잠금 화면 위 dashboard 와 디스플레이 유지는 덮임 동안에만 있다. interactive dashboard 는 덮임과 상관없다.
 
 ## 설정
 - 저장 위치: `companion-preferences.json` 의 `screensaver` 키, `{ enabled: boolean, showMessages: boolean }`. 기본값 `{ enabled: false, showMessages: false }`.
@@ -41,7 +41,7 @@
 ## Dashboard 표시와 내림
 - 덮임 동안 idle 시간이 15초(`SHOW_AFTER`) 이상이면 dashboard 를 띄운다. 화면보호기는 그보다 훨씬 긴 idle 뒤에 시작하므로 바로 덮이고, 직접 잠근 경우(Ctrl+Cmd+Q)에는 손을 뗀 뒤 15초 뒤에 뜬다.
 - 잠금이 가능한 Mac 에서 dashboard 는 세션이 잠김으로 읽힐 때만 보인다. 화면보호기만 시작되었고 아직 잠기지 않았으면(macOS 의 "암호 요구까지 지연"이 남은 경우) 먼저 잠그고, 잠김이 확인되면 띄운다. 잠금은 비공개 `login.framework` 의 `SACLockScreenImmediate`(Ctrl+Cmd+Q 와 같은 잠금)이고, 시작할 때 `dlopen`/`dlsym` 으로 찾는다. 2초(8 표본) 안에 잠기지 않으면 다시 요청하고, 모두 3번(약 6초) 요청해도 잠기지 않으면 이번 화면보호기 동안에는 더 요청하지 않는다. 그때는 디스플레이를 켜 둔 채 dashboard 없이 기다리다가, macOS 가 지연 시간 뒤 스스로 잠그면 띄운다. 그래서 dashboard 가 보이는 동안 Mac 은 잠겨 있고 "화면 잠김" 표시가 거짓이 되지 않으며, 입력해도 암호 없이 데스크톱이 드러나지 않는다. 떠 있는 dashboard 도 세션이 잠김이 아니게 읽히면 바로 내린다.
-- 입력이 오면(idle 이 직전 표본보다 줄면) dashboard 만 내린다. 그 아래 잠금 화면에서 암호나 Touch ID 로 잠금을 푼다. 디스플레이 유지는 잠긴 동안 계속되므로 잠금 화면이 켜진 채 남고, 잠금을 풀지 않고 15초 동안 입력이 없으면 dashboard 가 다시 뜬다. 잠긴 상태에서는 띄운 직후 1초(4 표본) 동안의 입력을 무시한다. 잠금 화면이 올라오며 생기는 순간적인 표본이 dashboard 를 바로 내리지 않게 하기 위해서다.
+- 잠금 화면 위 dashboard 는 입력이 오면(idle 이 직전 표본보다 줄면) dashboard 만 내린다. 그 아래 잠금 화면에서 암호나 Touch ID 로 잠금을 푼다. 디스플레이 유지는 잠긴 동안 계속되므로 잠금 화면이 켜진 채 남고, 잠금을 풀지 않고 15초 동안 입력이 없으면 dashboard 가 다시 뜬다. 잠긴 상태에서는 띄운 직후 1초(4 표본) 동안의 입력을 무시한다. 잠금 화면이 올라오며 생기는 순간적인 표본이 dashboard 를 바로 내리지 않게 하기 위해서다.
 - 잠금이 풀리면(덮임이 끝나면) dashboard 를 내리고 디스플레이 유지를 푼다. 무작업 덮임 시간이 다하거나 기능을 꺼도 마찬가지다. 덮인 동안 작업 중이 끝나는 것만으로는 내리지 않는다.
 - **잠금 불가**: 잠금 심볼을 찾지 못하면 dashboard 는 똑같이 화면보호기와 잠금 화면 위에 뜨되 "화면 잠김" 표시를 숨기고, 직접 잠그지 않는다. 화면보호기만 떠 있을 때 입력이 오면 dashboard 가 내려가고 macOS 설정대로(지연 시간 안이면 암호 없이) 화면보호기가 끝난다. `screensaver_status` command 가 `{ lockAvailable }` 을 돌려준다. 개발용 환경 변수 `WORKBRANCH_SCREENSAVER_NO_LOCK`(값 무관)이 있으면 잠금 불가로 시작한다.
 
@@ -71,7 +71,7 @@
 - 데이터는 main 창과 같은 원천이다: runtime 은 `useRuntimeSessions` 구독, 목록은 workspace monitor 이벤트.
 
 ## Interactive dashboard
-- 여는 곳은 메뉴 막대 panel header 의 `◎`(Open dashboard)와 Settings › Screen Saver › Show now 다(`screensaver_open`). 기능 켜짐·작업 중·화면보호기와 상관없이 모든 모니터에 바로 뜬다. 이미 dashboard 가 떠 있으면 무시한다.
+- 여는 곳은 메뉴 막대 panel header 의 `◎`(Open dashboard)와 Settings › Screen Saver › Show now 다(`screensaver_open`). 기능 켜짐·작업 중·화면보호기와 상관없이 모든 모니터에 바로 뜬다. 잠금 화면 위 dashboard 가 떠 있으면 무시한다. 이미 interactive dashboard 가 떠 있으면 열지 못한 창만 다시 연다.
 - 잠그지 않고, 잠자기 방지와 디스플레이 유지를 걸지 않는다. 마우스 이동과 다른 키로는 닫히지 않는다. `Enter`, 기본 화면의 `Esc`, 닫기 버튼(×), 화면 잠김, 화면보호기 시작에 닫히고, 모든 모니터에서 함께 닫힌다. 잠긴 뒤에 무엇이 뜨는지는 덮임 규칙이 정한다.
 - **포커스**: 열면 마우스 포인터가 있는 모니터의 창(없으면 첫 창)이 키보드를 받는다. 모니터 구성 알림은 포커스를 옮기지 않고, 키보드를 받은 창이 사라졌을 때만 남은 창에 준다. 닫으면 companion 이 활성일 때만 직전에 앞에 있던 앱에 활성화를 넘긴다(macOS 14+ 는 yield 뒤 `activateFromApplication`, 13 은 `activateWithOptions`). 그 앱이 종료됐으면 아무것도 하지 않는다. 활성화는 요청이라 macOS 가 거절할 수 있다.
 - **`Enter`·`Esc`** 는 Rust 가 interactive dashboard 가 떠 있는 동안만 두는 `NSEvent` local monitor 로 받는다(keyCode 36·76·53). 이 앱에 온 키만 보므로 권한이 필요 없고, 화면이 멈춰도 동작한다. 수정 키가 있으면 지나치고, 반복 입력은 삼킨다. `Enter` 는 어느 화면에서나 닫는다.

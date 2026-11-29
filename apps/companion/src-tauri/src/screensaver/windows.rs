@@ -710,6 +710,21 @@ mod tests {
     }
 
     #[test]
+    fn showing_again_opens_what_failed_and_gives_it_the_keyboard() {
+        let fake = Fake::with(&[BUILT_IN]);
+        fake.fail_open.set(true);
+        let mut dashboard = Dashboard::default();
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert!(fake.labels().is_empty());
+        assert!(fake.focused.borrow().is_empty());
+
+        fake.fail_open.set(false);
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert_eq!(fake.covered(), frames(&[BUILT_IN], Mode::Interactive));
+        assert_eq!(focused_slots(&fake), vec!["dashboard-interactive-0"]);
+    }
+
+    #[test]
     fn losing_the_keyboards_display_moves_the_keyboard_to_one_left() {
         let fake = Fake::with(&[BUILT_IN, EXTERNAL]);
         fake.pointer.set(Some((4000.0, -400.0)));
