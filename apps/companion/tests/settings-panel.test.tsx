@@ -134,7 +134,7 @@ function panelProps(
 		launchAtLoginLoading: overrides.launchAtLoginLoading ?? false,
 		onLaunchAtLoginChange: overrides.onLaunchAtLoginChange ?? (() => undefined),
 		onPreferencesChange: overrides.onPreferencesChange ?? (() => undefined),
-		onScreensaverPreview: () => undefined,
+		onScreensaverOpen: () => undefined,
 	};
 }
 

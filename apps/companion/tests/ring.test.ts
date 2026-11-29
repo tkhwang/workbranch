@@ -537,3 +537,82 @@ describe("review fixes", () => {
 		expect(ring.failed).toBe(false);
 	});
 });
+
+describe("a ring's sessions", () => {
+	it("keeps each session apart, in the board's order", () => {
+		const ring = buildRing(
+			row([
+				session({
+					sessionId: "lead",
+					state: "waiting",
+					reason: "permission",
+					stateChangedAt: NOW - 60,
+				}),
+				session({
+					sessionId: "helper",
+					agentId: "agent-1",
+					provider: "codex",
+					state: "finished",
+					outcome: "error",
+					stateChangedAt: NOW - 600,
+					todos: { total: 4, done: 9 },
+					lastTurn: {
+						startedAt: NOW - 900,
+						filesChanged: 2,
+						linesAdded: 5,
+						linesRemoved: 1,
+						tests: "passed",
+						commits: 0,
+					},
+				}),
+			]),
+			"waiting",
+			NOW,
+		);
+		expect(ring.sessions).toEqual([
+			{
+				agent: "claude",
+				subagent: false,
+				state: "waiting",
+				confirmed: true,
+				since: NOW - 60,
+				waitReason: "permission",
+				failed: false,
+				progress: undefined,
+				summary: undefined,
+				activity: undefined,
+			},
+			{
+				agent: "codex",
+				subagent: true,
+				state: "finished",
+				confirmed: true,
+				since: NOW - 600,
+				waitReason: "",
+				failed: true,
+				progress: { total: 4, done: 4, active: undefined },
+				summary: {
+					filesChanged: 2,
+					linesAdded: 5,
+					linesRemoved: 1,
+					tests: "passed",
+					commits: 0,
+				},
+				activity: undefined,
+			},
+		]);
+	});
+
+	it("marks a session nobody sees now", () => {
+		const ring = buildRing(
+			row([
+				session({ sessionId: "seen" }),
+				session({ sessionId: "stale", observation: "stale" }),
+				session({ sessionId: "lost", observation: "uncertain" }),
+			]),
+			"running",
+			NOW,
+		);
+		expect(ring.sessions.map((s) => s.confirmed)).toEqual([true, false, false]);
+	});
+});

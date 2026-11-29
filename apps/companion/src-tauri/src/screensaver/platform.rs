@@ -25,6 +25,9 @@ pub(crate) trait Platform {
     /// calling it again with the same displays changes nothing on screen.
     fn show_dashboard(&mut self, mode: Mode);
     fn hide_dashboard(&mut self);
+    /// Tells the page in this window of an Escape, with the serial to answer
+    /// with.
+    fn ask_page(&mut self, label: &str, serial: u64);
     /// Locks the login session at once, as Ctrl-Cmd-Q would.
     fn lock_screen(&mut self);
 }
@@ -37,8 +40,9 @@ pub(crate) fn apply(platform: &mut impl Platform, actions: &[Action]) {
             Action::HoldDisplay => platform.set_display_on(true),
             Action::ReleaseDisplay => platform.set_display_on(false),
             Action::ShowDashboard => platform.show_dashboard(Mode::Live),
-            Action::ShowPreview => platform.show_dashboard(Mode::Preview),
+            Action::ShowInteractive => platform.show_dashboard(Mode::Interactive),
             Action::HideDashboard => platform.hide_dashboard(),
+            Action::AskPage { label, serial } => platform.ask_page(label, *serial),
             Action::LockScreen => platform.lock_screen(),
         }
     }
@@ -64,6 +68,7 @@ impl Platform for NoopPlatform {
     }
     fn show_dashboard(&mut self, _mode: Mode) {}
     fn hide_dashboard(&mut self) {}
+    fn ask_page(&mut self, _label: &str, _serial: u64) {}
     fn lock_screen(&mut self) {}
 }
 
@@ -96,6 +101,9 @@ mod tests {
         fn hide_dashboard(&mut self) {
             self.0.push("hide".into());
         }
+        fn ask_page(&mut self, label: &str, serial: u64) {
+            self.0.push(format!("ask={label}#{serial}"));
+        }
         fn lock_screen(&mut self) {
             self.0.push("lock".into());
         }
@@ -110,7 +118,11 @@ mod tests {
                 Action::HoldAwake,
                 Action::HoldDisplay,
                 Action::ShowDashboard,
-                Action::ShowPreview,
+                Action::ShowInteractive,
+                Action::AskPage {
+                    label: "dashboard-interactive-0-1".into(),
+                    serial: 7,
+                },
                 Action::LockScreen,
                 Action::HideDashboard,
                 Action::ReleaseDisplay,
@@ -123,7 +135,8 @@ mod tests {
                 "awake=true",
                 "display=true",
                 "show=Live",
-                "show=Preview",
+                "show=Interactive",
+                "ask=dashboard-interactive-0-1#7",
                 "lock",
                 "hide",
                 "display=false",

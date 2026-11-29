@@ -709,52 +709,201 @@ fn the_session_is_read_while_agents_work_and_faster_under_the_dashboard() {
     assert_eq!(machine.poll_interval(), None);
 }
 
-#[test]
-fn a_preview_shows_at_once_even_with_the_feature_off_and_no_work() {
+fn interactive() -> Machine {
     let mut machine = Machine::new(true);
-    assert_eq!(machine.step(Event::Preview), vec![Action::ShowPreview]);
+    assert_eq!(machine.step(Event::Open), vec![Action::ShowInteractive]);
+    machine
+}
+
+#[test]
+fn an_interactive_dashboard_opens_at_once_even_with_the_feature_off_and_no_work() {
+    let machine = interactive();
     assert!(machine.showing());
-    assert!(machine.previewing());
+    assert!(machine.interactive());
     assert_eq!(machine.poll_interval(), Some(INPUT_POLL));
 }
 
 #[test]
-fn a_preview_ignores_input_for_its_grace_then_closes_without_locking() {
-    let mut machine = Machine::new(true);
-    machine.step(Event::Preview);
-    // The hand still on the mouse after the click: every sample is input.
-    let mut idle = 5_000;
-    for _ in 0..PREVIEW_GRACE_SAMPLES {
-        idle -= 100;
-        assert_eq!(machine.step(unlocked(ms(idle))), vec![]);
+fn input_never_closes_an_interactive_dashboard() {
+    let mut machine = interactive();
+    // The mouse keeps moving and keys are pressed: every sample is input.
+    for sample in 0..40 {
+        assert_eq!(machine.step(unlocked(ms(5_000 - sample * 100))), vec![]);
     }
-    assert_eq!(
-        machine.step(unlocked(ms(idle - 100))),
-        vec![Action::HideDashboard]
-    );
-    assert!(!machine.showing());
+    assert!(machine.interactive());
 }
 
 #[test]
-fn a_preview_never_holds_the_mac_awake() {
-    let mut machine = Machine::new(true);
-    let actions = machine.step(Event::Preview);
-    assert!(!actions.contains(&Action::HoldAwake));
-    assert!(!actions.contains(&Action::HoldDisplay));
+fn close_takes_an_interactive_dashboard_down_without_locking() {
+    let mut machine = interactive();
+    assert_eq!(machine.step(Event::Close), vec![Action::HideDashboard]);
+    assert!(!machine.showing());
+    // A key that arrives late finds nothing to close.
+    assert_eq!(machine.step(Event::Close), vec![]);
+    assert_eq!(machine.step(escape(ms(0))), vec![]);
+}
+
+const WINDOW: &str = "dashboard-interactive-1-4";
+
+fn escape(at: Duration) -> Event {
+    Event::Escape {
+        at,
+        label: WINDOW.into(),
+    }
+}
+
+fn ask(serial: u64) -> Vec<Action> {
+    vec![Action::AskPage {
+        label: WINDOW.into(),
+        serial,
+    }]
+}
+
+/// An unlocked reading taken `at` on the service's clock.
+fn unlocked_at(at: Duration) -> Event {
+    Event::Sample {
+        at,
+        idle: secs(1),
+        locked: false,
+        saver: None,
+    }
+}
+
+#[test]
+fn an_escape_the_page_handles_in_time_leaves_the_dashboard_up() {
+    let mut machine = interactive();
+    assert_eq!(machine.step(escape(ms(1_000))), ask(1));
+    assert_eq!(machine.poll_interval(), Some(ESCAPE_POLL));
+    assert_eq!(machine.step(unlocked_at(ms(1_499))), vec![]);
+    assert_eq!(machine.step(Event::EscapeHandled(1)), vec![]);
+    assert_eq!(machine.poll_interval(), Some(INPUT_POLL));
+    assert_eq!(machine.step(unlocked_at(ms(9_000))), vec![]);
+    assert!(machine.interactive());
+}
+
+#[test]
+fn an_escape_the_page_never_answers_closes_the_dashboard() {
+    let mut machine = interactive();
+    machine.step(escape(ms(1_000)));
+    assert_eq!(machine.step(unlocked_at(ms(1_499))), vec![]);
+    assert_eq!(
+        machine.step(unlocked_at(ms(1_500))),
+        vec![Action::HideDashboard]
+    );
+    // Nothing is awaited any more, so the closed dashboard is not read for.
+    assert_eq!(machine.poll_interval(), None);
+    assert_eq!(machine.step(Event::EscapeHandled(1)), vec![]);
+}
+
+#[test]
+fn a_second_escape_before_the_answer_closes_the_dashboard() {
+    let mut machine = interactive();
+    machine.step(escape(ms(1_000)));
+    assert_eq!(machine.step(escape(ms(1_200))), vec![Action::HideDashboard]);
+}
+
+#[test]
+fn an_old_answer_never_keeps_a_later_escape_from_closing() {
+    let mut machine = interactive();
+    machine.step(escape(ms(1_000)));
+    machine.step(Event::Close);
+    machine.step(Event::Open);
+    assert_eq!(machine.step(escape(ms(1_200))), ask(2));
+    assert_eq!(machine.step(Event::EscapeHandled(1)), vec![]);
+    assert_eq!(
+        machine.step(unlocked_at(ms(1_700))),
+        vec![Action::HideDashboard]
+    );
+}
+
+#[test]
+fn the_page_closes_the_dashboard_for_an_escape_with_nothing_to_step_back_from() {
+    let mut machine = interactive();
+    machine.step(escape(ms(1_000)));
+    assert_eq!(machine.step(Event::Close), vec![Action::HideDashboard]);
+    // The next one opened does not inherit the question.
+    machine.step(Event::Open);
+    assert_eq!(machine.step(unlocked_at(ms(9_000))), vec![]);
+}
+
+#[test]
+fn a_lock_closes_a_dashboard_that_awaits_an_answer() {
+    let mut machine = interactive();
+    machine.step(escape(ms(0)));
+    assert_eq!(machine.step(locked(secs(1))), vec![Action::HideDashboard]);
+    assert_eq!(machine.step(unlocked_at(ms(9_000))), vec![]);
+}
+
+#[test]
+fn an_interactive_dashboard_never_holds_the_mac_awake() {
+    let mut machine = interactive();
     assert_eq!(machine.step(Event::Working(false)), vec![]);
     assert!(machine.showing());
 }
 
 #[test]
-fn a_preview_closes_when_the_screen_locks() {
-    let mut machine = Machine::new(true);
-    machine.step(Event::Preview);
+fn an_interactive_dashboard_closes_when_the_screen_locks() {
+    let mut machine = interactive();
     assert_eq!(machine.step(locked(secs(1))), vec![Action::HideDashboard]);
+    assert!(!machine.showing());
 }
 
 #[test]
-fn a_preview_is_ignored_while_the_dashboard_shows() {
+fn an_interactive_dashboard_closes_when_the_screen_saver_starts() {
+    let mut machine = interactive();
+    assert_eq!(
+        machine.step(Event::Saver(true)),
+        vec![Action::HideDashboard]
+    );
+    let mut machine = interactive();
+    assert_eq!(
+        machine.step(read(minutes(5), false, true)),
+        vec![Action::HideDashboard]
+    );
+}
+
+#[test]
+fn the_cover_takes_over_from_an_interactive_dashboard_the_lock_closed() {
+    let mut machine = working(true);
+    assert_eq!(machine.step(Event::Open), vec![Action::ShowInteractive]);
+    assert_eq!(
+        machine.step(locked(secs(1))),
+        vec![Action::HideDashboard, Action::HoldDisplay]
+    );
+    assert_eq!(
+        machine.step(locked(SHOW_AFTER)),
+        vec![Action::ShowDashboard]
+    );
+    assert!(!machine.interactive());
+}
+
+#[test]
+fn a_screen_saver_stop_that_was_missed_does_not_close_a_dashboard_just_opened() {
+    let mut machine = Machine::new(true);
+    machine.step(Event::Saver(true));
+    assert_eq!(machine.step(Event::Open), vec![Action::ShowInteractive]);
+    assert_eq!(machine.step(unlocked(ms(10))), vec![]);
+    assert!(machine.interactive());
+}
+
+#[test]
+fn opening_twice_changes_nothing() {
+    let mut machine = interactive();
+    assert_eq!(machine.step(Event::Open), vec![]);
+    assert!(machine.interactive());
+}
+
+#[test]
+fn the_dashboard_over_the_lock_screen_ignores_open_close_and_escape() {
     let mut machine = covering_the_lock_screen();
-    assert_eq!(machine.step(Event::Preview), vec![]);
-    assert!(!machine.previewing());
+    for event in [
+        Event::Open,
+        Event::Close,
+        escape(ms(0)),
+        Event::EscapeHandled(1),
+    ] {
+        assert_eq!(machine.step(event), vec![]);
+        assert!(machine.showing());
+        assert!(!machine.interactive());
+    }
 }

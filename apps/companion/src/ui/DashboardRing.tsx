@@ -640,7 +640,9 @@ function Details({ ring, now }: { ring: RingModel; now: number }) {
 }
 
 /** Short agent names: the pill has room for a word, not a product name. */
-const AGENT_NAMES: Readonly<Record<RingModel["agents"][number], string>> = {
+export const AGENT_NAMES: Readonly<
+	Record<RingModel["agents"][number], string>
+> = {
 	claude: "Claude",
 	codex: "Codex",
 	grok: "Grok",
@@ -687,11 +689,22 @@ function Pill({ ring, now }: { ring: RingModel; now: number }) {
 
 // Above the ring, what the task is and how it goes: the agent and state pill,
 // then the worktree branch and repo.
-function Title({ ring, now }: { ring: RingModel; now: number }) {
+function Title({
+	ring,
+	now,
+	number,
+}: {
+	ring: RingModel;
+	now: number;
+	number: number | undefined;
+}) {
 	return (
 		<header className="ring-title">
 			<Pill now={now} ring={ring} />
 			<span className="ring-branchline">
+				{number === undefined ? null : (
+					<kbd className="task-number">{number}</kbd>
+				)}
 				<span className="ring-name">{ring.title}</span>
 				{ring.repo === undefined ? null : (
 					<span className="ring-repo">
@@ -745,11 +758,14 @@ export function DashboardRing({
 	ring,
 	now,
 	size,
+	number,
 }: {
 	readonly ring: RingModel;
 	/** Epoch seconds. */
 	readonly now: number;
 	readonly size: RingSize;
+	/** The key that opens the task, on an interactive dashboard. */
+	readonly number?: number | undefined;
 }) {
 	return (
 		<article
@@ -758,7 +774,7 @@ export function DashboardRing({
 			data-size={size}
 			data-state={ring.state}
 		>
-			<Title now={now} ring={ring} />
+			<Title now={now} number={number} ring={ring} />
 			<Face now={now} ring={ring} size={size} />
 			{ringDescription(ring) === "" ? null : (
 				<p className="ring-sr">{ringDescription(ring)}</p>

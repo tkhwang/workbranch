@@ -156,6 +156,25 @@ export type RingSummary = {
 	readonly commits: number;
 };
 
+/** One agent session of a task, for the task's own screen; never its id. */
+export type RingSession = {
+	readonly agent: AgentSession["provider"];
+	/** A subagent's session, not the one the user talks to. */
+	readonly subagent: boolean;
+	readonly state: AgentSession["state"];
+	/** Whether the state is seen now; otherwise it is only the last known. */
+	readonly confirmed: boolean;
+	/** Epoch seconds the session entered its state. */
+	readonly since: number;
+	readonly waitReason: WaitReason;
+	/** Whether its turn ended in an error. */
+	readonly failed: boolean;
+	readonly progress: RingProgress | undefined;
+	readonly summary: RingSummary | undefined;
+	/** What it does now; only with work details on. */
+	readonly activity: string | undefined;
+};
+
 /** A recently touched file, placed near its last touch. */
 export type RingFile = {
 	readonly name: string;
@@ -198,6 +217,8 @@ export type RingModel = {
 	 * outcome, which every collector records, else the log's last turn end.
 	 */
 	readonly failed: boolean;
+	/** The board's order: the sessions that explain the state first. */
+	readonly sessions: readonly RingSession[];
 	readonly nowAngle: number;
 	/** Whether any session carries a transition log, or only its current state. */
 	readonly logged: boolean;
@@ -276,14 +297,19 @@ function recentFiles(
 function summaryOf(row: MainTaskRow): RingSummary | undefined {
 	const latest = row.sessions
 		.filter((s) => s.lastTurn !== undefined)
-		.sort((a, b) => b.stateChangedAt - a.stateChangedAt)[0]?.lastTurn;
-	if (latest === undefined) return undefined;
+		.sort((a, b) => b.stateChangedAt - a.stateChangedAt)[0];
+	return latest === undefined ? undefined : sessionSummary(latest);
+}
+
+function sessionSummary(session: AgentSession): RingSummary | undefined {
+	const turn = session.lastTurn;
+	if (turn === undefined) return undefined;
 	return {
-		filesChanged: latest.filesChanged,
-		linesAdded: latest.linesAdded,
-		linesRemoved: latest.linesRemoved,
-		tests: latest.tests,
-		commits: latest.commits,
+		filesChanged: turn.filesChanged,
+		linesAdded: turn.linesAdded,
+		linesRemoved: turn.linesRemoved,
+		tests: turn.tests,
+		commits: turn.commits,
 	};
 }
 
@@ -293,15 +319,47 @@ function progressOf(
 ): RingProgress | undefined {
 	const latest = row.sessions
 		.filter((s) => s.todos !== undefined && s.todos.total > 0)
-		.sort((a, b) => b.updatedAt - a.updatedAt)[0]?.todos;
-	if (latest === undefined) return undefined;
+		.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+	return latest === undefined ? undefined : sessionProgress(latest, details);
+}
+
+function sessionProgress(
+	session: AgentSession,
+	details: boolean,
+): RingProgress | undefined {
+	const todos = session.todos;
+	if (todos === undefined || todos.total <= 0) return undefined;
 	return {
-		total: latest.total,
-		done: Math.min(latest.done, latest.total),
+		total: todos.total,
+		done: Math.min(todos.done, todos.total),
 		active:
-			details && latest.active !== undefined && latest.active !== ""
-				? scrubMessage(latest.active)
+			details && todos.active !== undefined && todos.active !== ""
+				? scrubMessage(todos.active)
 				: undefined,
+	};
+}
+
+function sessionActivity(
+	session: AgentSession | undefined,
+	details: boolean,
+): string | undefined {
+	return details && session !== undefined && session.activity !== ""
+		? scrubMessage(session.activity)
+		: undefined;
+}
+
+function ringSession(session: AgentSession, details: boolean): RingSession {
+	return {
+		agent: session.provider,
+		subagent: session.agentId !== "",
+		state: session.state,
+		confirmed: session.observation === "observed",
+		since: session.stateChangedAt,
+		waitReason: session.state === "waiting" ? session.reason : "",
+		failed: session.state === "finished" && session.outcome === "error",
+		progress: sessionProgress(session, details),
+		summary: sessionSummary(session),
+		activity: sessionActivity(session, details),
 	};
 }
 
@@ -372,10 +430,7 @@ export function buildRing(
 		})),
 		files: recentFiles(recent, angle),
 		recentCalls: recent.length,
-		activity:
-			details && lead !== undefined && lead.activity !== ""
-				? scrubMessage(lead.activity)
-				: undefined,
+		activity: sessionActivity(lead, details),
 		message: details ? recentMessages(row, 1)[0] : undefined,
 		progress: progressOf(row, details),
 		summary: summaryOf(row),
@@ -386,6 +441,7 @@ export function buildRing(
 			(lead !== undefined && lead.outcome !== ""
 				? lead.outcome === "error"
 				: turnEndsOf.at(-1)?.error === true),
+		sessions: row.sessions.map((session) => ringSession(session, details)),
 		nowAngle: angle(now),
 		logged: row.sessions.some(
 			(s) => s.transitions !== undefined && s.transitions.length > 0,

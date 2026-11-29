@@ -5,14 +5,14 @@ type ScreensaverSettingsProps = {
 	readonly value: ScreensaverConfig;
 	readonly onChange: (config: ScreensaverConfig) => void;
 	/** Shows the dashboard now; works while the feature is off, too. */
-	readonly onPreview: () => void;
+	readonly onOpen: () => void;
 };
 
 /** One switch for the whole feature; macOS decides when the dashboard shows. */
 export function ScreensaverSettings({
 	value,
 	onChange,
-	onPreview,
+	onOpen,
 }: ScreensaverSettingsProps) {
 	return (
 		<SettingsGroup label="Screen Saver">
@@ -59,14 +59,10 @@ export function ScreensaverSettings({
 				/>
 			</SettingsRow>
 			<SettingsRow
-				description="Works while the switch is off, too. The preview ignores input for two seconds, then any input closes it without locking."
-				title="Preview"
+				description="Works while the switch is off, too. Opens on every display without locking; Enter, Esc or the close button closes it."
+				title="Interactive dashboard"
 			>
-				<button
-					aria-label="Preview the dashboard"
-					onClick={onPreview}
-					type="button"
-				>
+				<button aria-label="Open the dashboard" onClick={onOpen} type="button">
 					Show now
 				</button>
 			</SettingsRow>

@@ -15,6 +15,8 @@ export type DashboardModel = {
 	readonly counts: Readonly<Record<DashboardColumnKey, number>>;
 	/** Tasks in any live column: the header's "활성 세션" total. */
 	readonly active: number;
+	/** Every task a live column holds, in the board's order. */
+	readonly tasks: readonly RingModel[];
 	readonly layout: DashboardLayout<RingModel>;
 };
 
@@ -34,6 +36,9 @@ export function buildDashboardModel(
 		rows: stageGroups.find((group) => group.column === key)?.rows ?? [],
 	}));
 	const [waiting, running, finished] = groups.map((group) => group.rows.length);
+	const tasks = groups.flatMap((group) =>
+		group.rows.map((row) => buildRing(row, group.state, now, showDetails)),
+	);
 	return {
 		counts: {
 			waiting: waiting ?? 0,
@@ -41,10 +46,7 @@ export function buildDashboardModel(
 			finished: finished ?? 0,
 		},
 		active: groups.reduce((sum, group) => sum + group.rows.length, 0),
-		layout: dashboardLayout(
-			groups.flatMap((group) =>
-				group.rows.map((row) => buildRing(row, group.state, now, showDetails)),
-			),
-		),
+		tasks,
+		layout: dashboardLayout(tasks),
 	};
 }

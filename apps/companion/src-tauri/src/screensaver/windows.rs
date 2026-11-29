@@ -9,32 +9,39 @@ use tauri::{
 /// Every dashboard window's label starts with this; the `dashboard`
 /// capability grants `dashboard-*`.
 const LABEL_PREFIX: &str = "dashboard-";
-const PREVIEW_PREFIX: &str = "dashboard-preview-";
+const INTERACTIVE_PREFIX: &str = "dashboard-interactive-";
 const ENTRY: &str = "dashboard.html";
 /// Both themes' `--surface-0` (`#131516`), so a window never flashes white while
 /// its page loads.
 const BACKGROUND: Color = Color(0x13, 0x15, 0x16, 0xff);
 
 /// A live dashboard covers the screen saver and the lock screen and steps
-/// aside on input; a preview from Settings only closes on input (COMP001
-/// R12). The page reads which one it is from its window label.
+/// aside on input; an interactive one, opened at the desk, takes the keyboard
+/// and closes only when told. The page reads which one it is from its window
+/// label.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Mode {
     Live,
-    Preview,
+    Interactive,
 }
 
 impl Mode {
     fn label_prefix(self) -> &'static str {
         match self {
             Self::Live => LABEL_PREFIX,
-            Self::Preview => PREVIEW_PREFIX,
+            Self::Interactive => INTERACTIVE_PREFIX,
         }
     }
 }
 
+/// Whether the window with this label is an interactive dashboard, the only
+/// kind whose page may ask to close it.
+pub(crate) fn is_interactive(label: &str) -> bool {
+    label.starts_with(INTERACTIVE_PREFIX)
+}
+
 /// Where one dashboard window goes, in logical points. `slot` names the
-/// display it covers in this mode (`dashboard-0`, `dashboard-preview-1`);
+/// display it covers in this mode (`dashboard-0`, `dashboard-interactive-1`);
 /// each window's label adds a serial to it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Frame {
@@ -74,6 +81,12 @@ pub(crate) fn frames(displays: &[Display], mode: Mode) -> Vec<Frame> {
             }
         })
         .collect()
+}
+
+impl Frame {
+    fn contains(&self, (x, y): (f64, f64)) -> bool {
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
 }
 
 /// What to change so the dashboard windows cover each display once.
@@ -135,6 +148,10 @@ pub(crate) trait Screens {
     /// Takes the windows off screen, then destroys them. Destroying finishes
     /// later, so their labels stay taken for a moment.
     fn close(&self, windows: Vec<Self::Window>);
+    /// Where the mouse pointer is, in logical points.
+    fn pointer(&self) -> Option<(f64, f64)>;
+    /// Gives the window the keyboard and brings this app to the front.
+    fn focus(&self, window: &Self::Window);
     /// Every dashboard window that exists, whoever opened it.
     fn dashboard_windows(&self) -> Vec<Self::Window>;
 }
@@ -156,6 +173,8 @@ pub(crate) struct Dashboard {
     /// with one that is still being destroyed (Tauri frees a label only once
     /// the window is gone).
     serial: u64,
+    /// The interactive window that was given the keyboard, by label.
+    keyboard: Option<String>,
 }
 
 impl Dashboard {
@@ -226,12 +245,38 @@ impl Dashboard {
                 }
             }
         }
+        if mode == Mode::Interactive {
+            self.give_keyboard(screens);
+        }
     }
 
-    /// Takes every dashboard window down.
-    pub(crate) fn hide<S: Screens>(&mut self, screens: &S) {
+    /// Gives the keyboard to the window under the mouse pointer, or to the
+    /// first one, unless a window that has been given it is still up: lining
+    /// the windows up again must not take the keyboard from another app.
+    fn give_keyboard<S: Screens>(&mut self, screens: &S) {
+        if let Some(label) = &self.keyboard
+            && self.windows.iter().any(|opened| opened.label == *label)
+        {
+            return;
+        }
+        let pointer = screens.pointer();
+        let chosen = self
+            .windows
+            .iter()
+            .find(|opened| pointer.is_some_and(|at| opened.frame.contains(at)))
+            .or(self.windows.first());
+        self.keyboard = chosen.and_then(|opened| {
+            screens.focus(&screens.window(&opened.label)?);
+            Some(opened.label.clone())
+        });
+    }
+
+    /// Takes every dashboard window down, and tells whether one of them was
+    /// given the keyboard.
+    pub(crate) fn hide<S: Screens>(&mut self, screens: &S) -> bool {
         self.windows.clear();
         screens.close(screens.dashboard_windows());
+        self.keyboard.take().is_some()
     }
 }
 
@@ -261,7 +306,7 @@ impl<R: Runtime> Screens for AppHandle<R> {
             .title("Workbranch Dashboard")
             .decorations(false)
             .resizable(false)
-            // Nothing but input, signing in or work ending takes it down.
+            // Only the screensaver service takes it down.
             .minimizable(false)
             .closable(false)
             .shadow(false)
@@ -271,7 +316,8 @@ impl<R: Runtime> Screens for AppHandle<R> {
             .background_color(BACKGROUND)
             .position(frame.x, frame.y)
             .inner_size(frame.width, frame.height)
-            // The keyboard stays with the lock screen's password field.
+            // The keyboard stays with the lock screen's password field; an
+            // interactive window is given it once it is up.
             .focused(false)
             .build()
             .map_err(|error| error.to_string())
@@ -297,6 +343,20 @@ impl<R: Runtime> Screens for AppHandle<R> {
         for window in windows {
             let _ = window.destroy();
         }
+    }
+
+    fn pointer(&self) -> Option<(f64, f64)> {
+        // Tauri reports the pointer scaled by the primary display.
+        let scale = self.primary_monitor().ok()??.scale_factor();
+        let at = self.cursor_position().ok()?.to_logical::<f64>(scale);
+        Some((at.x, at.y))
+    }
+
+    fn focus(&self, window: &Self::Window) {
+        let _ = window.set_focus();
+        // Keys go to the page only once its webview is the first responder.
+        let webview: &tauri::Webview<R> = window.as_ref();
+        let _ = webview.set_focus();
     }
 
     fn dashboard_windows(&self) -> Vec<Self::Window> {
@@ -349,6 +409,8 @@ mod tests {
         fail_open: Cell<bool>,
         fail_place: Cell<bool>,
         raised: RefCell<Vec<String>>,
+        pointer: Cell<Option<(f64, f64)>>,
+        focused: RefCell<Vec<String>>,
     }
 
     impl Fake {
@@ -433,6 +495,14 @@ mod tests {
                 .borrow_mut()
                 .retain(|(label, _)| !windows.contains(label));
             self.destroying.borrow_mut().extend(windows);
+        }
+
+        fn pointer(&self) -> Option<(f64, f64)> {
+            self.pointer.get()
+        }
+
+        fn focus(&self, window: &String) {
+            self.focused.borrow_mut().push(window.clone());
         }
 
         fn dashboard_windows(&self) -> Vec<String> {
@@ -584,18 +654,93 @@ mod tests {
     }
 
     #[test]
-    fn a_preview_gives_way_to_the_live_dashboard() {
+    fn an_interactive_dashboard_gives_way_to_the_live_one() {
         let fake = Fake::with(&[BUILT_IN]);
         let mut dashboard = Dashboard::default();
-        show(&mut dashboard, &fake, Mode::Preview);
-        let preview = fake.labels();
-        assert!(preview[0].starts_with(PREVIEW_PREFIX));
+        show(&mut dashboard, &fake, Mode::Interactive);
+        let interactive = fake.labels();
+        assert!(is_interactive(&interactive[0]));
 
         show(&mut dashboard, &fake, Mode::Live);
         let live = fake.labels();
         assert_eq!(fake.covered(), frames(&[BUILT_IN], Mode::Live));
-        assert!(live[0].starts_with(LABEL_PREFIX) && !live[0].starts_with(PREVIEW_PREFIX));
-        assert_eq!(*fake.destroying.borrow(), preview);
+        assert!(live[0].starts_with(LABEL_PREFIX) && !is_interactive(&live[0]));
+        assert_eq!(*fake.destroying.borrow(), interactive);
+    }
+
+    fn focused_slots(fake: &Fake) -> Vec<String> {
+        fake.focused
+            .borrow()
+            .iter()
+            .filter_map(|label| label.rsplit_once('-').map(|(slot, _)| slot.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn the_window_under_the_pointer_gets_the_keyboard() {
+        let fake = Fake::with(&[BUILT_IN, EXTERNAL]);
+        // The external display starts at x 3456, y -412 in points.
+        fake.pointer.set(Some((4000.0, -400.0)));
+        let mut dashboard = Dashboard::default();
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert_eq!(focused_slots(&fake), vec!["dashboard-interactive-1"]);
+    }
+
+    #[test]
+    fn the_first_window_gets_the_keyboard_when_the_pointer_is_nowhere() {
+        for pointer in [None, Some((-9000.0, 0.0))] {
+            let fake = Fake::with(&[BUILT_IN, EXTERNAL]);
+            fake.pointer.set(pointer);
+            let mut dashboard = Dashboard::default();
+            show(&mut dashboard, &fake, Mode::Interactive);
+            assert_eq!(focused_slots(&fake), vec!["dashboard-interactive-0"]);
+        }
+    }
+
+    #[test]
+    fn display_notices_never_take_the_keyboard_again() {
+        let fake = Fake::with(&[BUILT_IN]);
+        let mut dashboard = Dashboard::default();
+        show(&mut dashboard, &fake, Mode::Interactive);
+        show(&mut dashboard, &fake, Mode::Interactive);
+        fake.set_displays(&[BUILT_IN, EXTERNAL]);
+        fake.pointer.set(Some((4000.0, -400.0)));
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert_eq!(focused_slots(&fake), vec!["dashboard-interactive-0"]);
+    }
+
+    #[test]
+    fn losing_the_keyboards_display_moves_the_keyboard_to_one_left() {
+        let fake = Fake::with(&[BUILT_IN, EXTERNAL]);
+        fake.pointer.set(Some((4000.0, -400.0)));
+        let mut dashboard = Dashboard::default();
+        show(&mut dashboard, &fake, Mode::Interactive);
+        fake.set_displays(&[BUILT_IN]);
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert_eq!(
+            focused_slots(&fake),
+            vec!["dashboard-interactive-1", "dashboard-interactive-0"]
+        );
+    }
+
+    #[test]
+    fn only_an_interactive_dashboard_gets_and_returns_the_keyboard() {
+        let fake = Fake::with(&[BUILT_IN]);
+        let mut dashboard = Dashboard::default();
+        show(&mut dashboard, &fake, Mode::Live);
+        assert!(!dashboard.hide(&fake));
+        assert!(fake.focused.borrow().is_empty());
+
+        show(&mut dashboard, &fake, Mode::Interactive);
+        assert!(dashboard.hide(&fake));
+        assert!(!dashboard.hide(&fake));
+    }
+
+    #[test]
+    fn only_interactive_labels_count_as_interactive() {
+        assert!(is_interactive("dashboard-interactive-0-3"));
+        assert!(!is_interactive("dashboard-0-3"));
+        assert!(!is_interactive("main"));
     }
 
     #[test]

@@ -9,10 +9,12 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
 
 import {
+	answerDashboardEscape,
 	applyUpdates,
 	CompanionActionError,
 	checkUpdates,
 	ensureRunSucceeded,
+	onDashboardEscape,
 	onRootChanged,
 	onWindowFocused,
 	quitCompanion,
@@ -216,5 +218,40 @@ describe("onWindowFocused", () => {
 			expect.any(Function),
 		);
 		expect(focused).toBe(1);
+	});
+});
+
+describe("dashboard escape", () => {
+	beforeEach(() => {
+		tauri.invoke.mockReset();
+		tauri.listen.mockReset();
+	});
+
+	it("hears only its own window's Escape and passes the serial on", async () => {
+		const stop = () => undefined;
+		const serials: number[] = [];
+		tauri.listen.mockImplementation((_name, callback) => {
+			callback({ payload: 3 });
+			return Promise.resolve(stop);
+		});
+		const label = "dashboard-interactive-1-4";
+		const unlisten = await onDashboardEscape(label, (serial) =>
+			serials.push(serial),
+		);
+		expect(tauri.listen).toHaveBeenCalledWith(
+			"dashboard-escape",
+			expect.any(Function),
+			{ target: { kind: "WebviewWindow", label } },
+		);
+		expect(serials).toEqual([3]);
+		expect(unlisten).toBe(stop);
+	});
+
+	it("answers with the serial", async () => {
+		tauri.invoke.mockResolvedValue(undefined);
+		await answerDashboardEscape(3);
+		expect(tauri.invoke).toHaveBeenCalledWith("screensaver_escape_handled", {
+			serial: 3,
+		});
 	});
 });

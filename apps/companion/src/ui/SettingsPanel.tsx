@@ -38,7 +38,7 @@ type Props = {
 	readonly launchAtLoginLoading: boolean;
 	readonly onLaunchAtLoginChange: (enabled: boolean) => void;
 	readonly onPreferencesChange: (preferences: CompanionPreferences) => void;
-	readonly onScreensaverPreview: () => void;
+	readonly onScreensaverOpen: () => void;
 };
 
 export function SettingsPanel(props: Props) {
@@ -71,7 +71,7 @@ export function SettingsPanel(props: Props) {
 						onChange={(screensaver) =>
 							props.onPreferencesChange({ ...props.preferences, screensaver })
 						}
-						onPreview={props.onScreensaverPreview}
+						onOpen={props.onScreensaverOpen}
 						value={props.preferences.screensaver}
 					/>
 				</SettingsPage>
