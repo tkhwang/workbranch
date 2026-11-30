@@ -511,14 +511,6 @@
 	fill: var(--runtime-waiting);
 }
 
-.ring-middle[data-state="finished"] .ring-middle-title {
-	fill: var(--runtime-finished);
-}
-
-.ring-middle[data-error="true"] .ring-middle-title {
-	fill: var(--blocked);
-}
-
 .ring-middle-value {
 	fill: var(--dashboard-ink);
 	font-size: 64px;
@@ -529,6 +521,43 @@
 .ring-middle-of {
 	fill: var(--faint);
 	font-size: 0.6em;
+}
+
+/* The unit after an ended turn's time, or the word when it just ended. */
+.ring-middle-unit {
+	fill: var(--muted);
+	font-size: 0.36em;
+	font-weight: 400;
+}
+
+.ring-middle-word {
+	font-size: 0.75em;
+}
+
+.ring[data-size="compact"] .ring-middle-unit {
+	font-size: 0.42em;
+}
+
+.ring-end-mark {
+	fill: none;
+	stroke: var(--runtime-finished);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.8;
+}
+
+.ring-end-mark circle {
+	fill: color-mix(in srgb, var(--runtime-finished) 13%, transparent);
+	stroke-opacity: 0.45;
+	stroke-width: 1;
+}
+
+.ring-end-mark[data-error="true"] {
+	stroke: var(--blocked);
+}
+
+.ring-end-mark[data-error="true"] circle {
+	fill: color-mix(in srgb, var(--blocked) 15%, transparent);
 }
 
 .ring-middle-label {
@@ -548,9 +577,22 @@
 	opacity: 0.92;
 }
 
+.ring-summary-rule {
+	fill: none;
+	stroke: var(--line);
+	stroke-width: 1;
+}
+
+.ring-summary-lines {
+	fill: var(--muted);
+	font-size: 29px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+}
+
 .ring-summary-value {
 	fill: var(--dashboard-ink);
-	font-size: 19px;
+	font-size: 25px;
 	font-variant-numeric: tabular-nums;
 	font-weight: 500;
 }
@@ -573,7 +615,7 @@
 
 .ring-summary-label {
 	fill: var(--faint);
-	font-size: 9.5px;
+	font-size: 13px;
 }
 
 .ring-middle-detail {

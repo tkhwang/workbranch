@@ -348,15 +348,21 @@ describe("DashboardRing", () => {
 			since: NOW_SECONDS - 12 * 60,
 		};
 		const plain = draw({ ...ended, turnEnds: [{ angle: 250, error: false }] });
-		expect(plain).toContain(">✓ 턴 종료<");
-		expect(plain).toContain(">12분 전<");
+		expect(plain).toContain('class="ring-end-mark"');
+		expect(plain).not.toContain('class="ring-end-mark" data-error');
+		expect(plain).not.toContain("ring-middle-title");
+		expect(plain).toMatch(/>12<tspan class="ring-middle-unit"[^>]*>분 전</);
+		expect(draw({ ...ended, since: NOW_SECONDS })).toContain(
+			'class="ring-middle-word">방금<',
+		);
 		expect(plain).toContain('<circle class="ring-turn-end"');
 		const failed = draw({
 			...ended,
 			failed: true,
 			turnEnds: [{ angle: 250, error: true }],
 		});
-		expect(failed).toContain(">✕ 오류로 끝남<");
+		expect(failed).toContain('class="ring-end-mark" data-error="true"');
+		expect(failed).toContain(">오류로 끝남<");
 		expect(failed).toContain('class="ring-turn-end" d=');
 	});
 
@@ -597,23 +603,24 @@ describe("DashboardRing", () => {
 			progress: { total: 4, done: 4, active: undefined },
 		});
 		expect(html).toContain('class="ring-summary-ground"');
-		expect(html).toContain(">✓ 턴 종료<");
-		expect(html).toContain(">12분 전 · todos 4/4<");
+		expect(html).toContain('class="ring-end-mark"');
+		expect(html).toMatch(/>12<tspan class="ring-middle-unit"[^>]*>분 전</);
+		expect(html).toContain(">todos 4/4<");
 		expect(html).toContain('class="ring-summary-added">+530<');
 		expect(html).toContain('class="ring-summary-removed">−133<');
-		expect(html).toContain(">files changed<");
+		expect(html).toContain(">files<");
 		expect(html).toContain('data-tests="passed"');
 		expect(html).toContain(">tests passed<");
 		expect(html).toContain(">commit<");
 	});
 
-	it("keeps a compact or summary-less ended ring to its title and time", () => {
+	it("keeps a compact or summary-less ended ring to its mark and time", () => {
 		const ended = { ...ringBase, state: "finished" as const };
 		expect(draw({ ...ended, summary }, "compact")).not.toContain(
 			"ring-summary",
 		);
 		expect(draw(ended)).not.toContain("ring-summary");
-		expect(draw(ended)).toContain(">✓ 턴 종료<");
+		expect(draw(ended)).toContain('class="ring-end-mark"');
 	});
 
 	it("tells every test outcome apart", () => {
