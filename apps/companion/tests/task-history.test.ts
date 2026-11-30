@@ -240,6 +240,20 @@ describe("plainReply", () => {
 		);
 	});
 
+	it("keeps the code of a fence, without its marks and language", () => {
+		expect(
+			plainReply(
+				'**Set** it: ```js const label = "**ready**"; ``` then *run*.',
+			),
+		).toBe('Set it: const label = "**ready**"; then run.');
+		expect(plainReply("```**kwargs``` and ``` a | `b` ``` end")).toBe(
+			"**kwargs and a | `b` end",
+		);
+		// The closing fence was clipped away.
+		expect(plainReply("see ```py f(**kw) # *no…")).toBe("see f(**kw) # *no…");
+		expect(plainReply("``` password ```")).toBe("[sensitive content omitted]");
+	});
+
 	it("withholds a credential that only dropping marks puts together", () => {
 		expect(plainReply("pass**word** is x")).toBe("[sensitive content omitted]");
 	});

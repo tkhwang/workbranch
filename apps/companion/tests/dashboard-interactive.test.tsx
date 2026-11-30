@@ -352,6 +352,25 @@ describe("task detail", () => {
 		expect(interactive(modelOf([logged, ended]), open("t1"))).toContain(
 			"<dt>도구 호출</dt><dd>기록 없음</dd>",
 		);
+		// No span is drawn for a session nobody sees now, but it worked all the
+		// same, unless that was before the window.
+		for (const observation of ["stale", "uncertain"] as const)
+			for (const [ago, calls] of [
+				[600, "기록 없음"],
+				[4 * 3600, "0"],
+			] as const) {
+				const at = NOW_SECONDS - ago;
+				const unseen = session("t1", {
+					sessionId: "unseen",
+					state: "finished",
+					observation,
+					updatedAt: at,
+					stateChangedAt: at,
+				});
+				expect(interactive(modelOf([logged, unseen]), open("t1"))).toContain(
+					`<dt>도구 호출</dt><dd>${calls}</dd>`,
+				);
+			}
 		// Empty lists are left out: a turn without calls has none, and a session
 		// that did nothing within the window adds nothing.
 		const quiet = session("t1", { sessionId: "idle", state: "idle" });

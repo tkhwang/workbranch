@@ -418,13 +418,18 @@ function unlogged(
 	now: number,
 	windowSeconds: number,
 ): boolean {
+	if (session.turns !== undefined || session.calls !== undefined) return false;
 	const from = now - windowSeconds;
+	// A span may be empty, and then not drawn, for a session nobody sees now;
+	// a state it entered within the window still shows that it worked.
+	const entered = [
+		...(session.transitions ?? []),
+		{ state: session.state, at: session.stateChangedAt },
+	].some((change) => change.state !== "idle" && change.at > from);
 	return (
-		session.turns === undefined &&
-		session.calls === undefined &&
+		entered ||
 		mergeIntervals(sessionIntervals(session, now), from, now).some(
-			// A rest that began within the window ended a turn there.
-			(span) => span.state !== "finished" || span.start > from,
+			(span) => span.state !== "finished",
 		)
 	);
 }

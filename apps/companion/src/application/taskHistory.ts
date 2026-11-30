@@ -236,13 +236,17 @@ export function scrubMessage(text: string, limit = MESSAGE_CHARS): string {
  */
 export function plainReply(text: string): string {
 	const code: string[] = [];
+	const mask = (span: string) => {
+		code.push(span);
+		return `\u0000${code.length - 1}\u0000`;
+	};
 	const masked = text
 		.replaceAll("\u0000", "")
-		.replace(/```\w*/g, "")
-		.replace(/`([^`]+)`/g, (_, span: string) => {
-			code.push(span);
-			return `\u0000${code.length - 1}\u0000`;
-		})
+		// A fence's language ends at a space; its closing mark may be clipped.
+		.replace(/```(?:[\w+#.-]*\s)?([\s\S]*?)(?:```|$)/g, (_, body: string) =>
+			mask(body.trim()),
+		)
+		.replace(/`([^`]+)`/g, (_, span: string) => mask(span))
 		.replace(/`/g, "");
 	const table = /\|\s*:?-{3,}/.test(masked);
 	const bare = masked
