@@ -365,10 +365,41 @@ function SummaryCell({
 			<text className="ring-summary-value" textAnchor="middle" x={x} y={y}>
 				{children}
 			</text>
-			<text className="ring-summary-label" textAnchor="middle" x={x} y={y + 14}>
+			<text className="ring-summary-label" textAnchor="middle" x={x} y={y + 18}>
 				{label}
 			</text>
 		</g>
+	);
+}
+
+// How the turn ended, as a drawn badge: a check, or a cross when it failed.
+// The pill above the ring already says it in words.
+function EndMark({ failed, r, y }: { failed: boolean; r: number; y: number }) {
+	return (
+		<g
+			className="ring-end-mark"
+			data-error={failed ? "true" : undefined}
+			transform={`translate(0 ${y}) scale(${r / 12})`}
+		>
+			<circle r={12} />
+			<path d={failed ? "M-4 -4L4 4M4 -4L-4 4" : "M-5.2 0.4L-1.6 4L5.2 -3.6"} />
+		</g>
+	);
+}
+
+/** `formatAgo` with its number large and the unit small: "12" + "분 전". */
+function Ago({ at, now }: { at: number; now: number }) {
+	const text = formatAgo(at, now);
+	const count = /^\d+/.exec(text)?.[0];
+	if (count === undefined)
+		return <tspan className="ring-middle-word">{text}</tspan>;
+	return (
+		<>
+			{count}
+			<tspan className="ring-middle-unit" dx="0.2em">
+				{text.slice(count.length)}
+			</tspan>
+		</>
 	);
 }
 
@@ -460,48 +491,45 @@ function Middle({
 				data-error={failed ? "true" : undefined}
 				data-state="finished"
 			>
-				<circle className="ring-summary-ground" r={R * 0.62} />
-				<g transform="scale(1.5)">
-					<text className="ring-middle-title" textAnchor="middle" y={-36}>
-						{failed ? "✕ 오류로 끝남" : "✓ 턴 종료"}
+				<circle className="ring-summary-ground" r={R * 0.72} />
+				<EndMark failed={failed} r={17} y={-108} />
+				<text className="ring-middle-value" textAnchor="middle" y={-34}>
+					<Ago at={ring.since} now={now} />
+				</text>
+				{progress === undefined ? null : (
+					<text className="ring-middle-label" textAnchor="middle" y={-9}>
+						todos {progress.done}/{progress.total}
 					</text>
-					<text className="ring-middle-label" textAnchor="middle" y={-18}>
-						{formatAgo(ring.since, now)}
-						{progress === undefined
-							? ""
-							: ` · todos ${progress.done}/${progress.total}`}
-					</text>
-					<SummaryCell
-						label={
-							summary.filesChanged === 1 ? "file changed" : "files changed"
-						}
-						x={-38}
-						y={12}
-					>
-						{summary.filesChanged}
-					</SummaryCell>
-					<SummaryCell label="lines" x={38} y={12}>
-						<tspan className="ring-summary-added">+{summary.linesAdded}</tspan>{" "}
-						<tspan className="ring-summary-removed">
-							−{summary.linesRemoved}
-						</tspan>
-					</SummaryCell>
-					<SummaryCell
-						label={TEST_LABELS[summary.tests]}
-						tests={summary.tests}
-						x={-38}
-						y={48}
-					>
-						{TEST_MARKS[summary.tests]}
-					</SummaryCell>
-					<SummaryCell
-						label={summary.commits === 1 ? "commit" : "commits"}
-						x={38}
-						y={48}
-					>
-						{summary.commits}
-					</SummaryCell>
-				</g>
+				)}
+				<path className="ring-summary-rule" d="M-100 8H100" />
+				<text className="ring-summary-lines" textAnchor="middle" y={44}>
+					<tspan className="ring-summary-added">+{summary.linesAdded}</tspan>{" "}
+					<tspan className="ring-summary-removed">
+						−{summary.linesRemoved}
+					</tspan>
+				</text>
+				<SummaryCell
+					label={summary.filesChanged === 1 ? "file" : "files"}
+					x={-88}
+					y={82}
+				>
+					{summary.filesChanged}
+				</SummaryCell>
+				<SummaryCell
+					label={TEST_LABELS[summary.tests]}
+					tests={summary.tests}
+					x={0}
+					y={82}
+				>
+					{TEST_MARKS[summary.tests]}
+				</SummaryCell>
+				<SummaryCell
+					label={summary.commits === 1 ? "commit" : "commits"}
+					x={88}
+					y={82}
+				>
+					{summary.commits}
+				</SummaryCell>
 			</g>
 		);
 	return (
@@ -510,19 +538,13 @@ function Middle({
 			data-error={failed ? "true" : undefined}
 			data-state="finished"
 		>
+			<EndMark failed={failed} r={large ? 17 : 22} y={large ? -50 : -58} />
 			<text
-				className="ring-middle-title"
+				className="ring-middle-value"
 				textAnchor="middle"
-				y={large ? -6 : 8}
+				y={large ? 28 : 34}
 			>
-				{failed ? "✕ 오류로 끝남" : "✓ 턴 종료"}
-			</text>
-			<text
-				className="ring-middle-detail"
-				textAnchor="middle"
-				y={large ? 26 : 44}
-			>
-				{formatAgo(ring.since, now)}
+				<Ago at={ring.since} now={now} />
 			</text>
 		</g>
 	);
