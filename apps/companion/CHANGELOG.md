@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.43.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.42.0...workbranch-companion-v2.43.0) (2026-11-30)
+
+
+### Features
+
+* **companion:** 턴 종료 링 가운데를 배지와 큰 경과 시간으로 바꾸기 ([3170704](https://github.com/tkhwang/workbranch/commit/317070489e5020e653338efea1d69581df3e3084))
+* **companion:** 턴 종료 링 가운데를 배지와 큰 경과 시간으로 바꾸기 ([26b1e6f](https://github.com/tkhwang/workbranch/commit/26b1e6f89f2e7692d3d7ef590a52ccf345656ed6))
+
 ## [2.42.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.41.0...workbranch-companion-v2.42.0) (2026-11-29)
 
 
