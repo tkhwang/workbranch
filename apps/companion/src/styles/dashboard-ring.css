@@ -635,13 +635,15 @@
 	font-size: 28px;
 }
 
+/* Messages read like chat, so they start at the cell's left edge whatever
+   their length. */
 .ring-caption {
-	align-items: center;
+	align-items: flex-start;
 	display: flex;
 	flex-direction: column;
 	gap: 0.5vh;
 	grid-area: caption;
-	max-width: 100%;
+	justify-self: stretch;
 	min-width: 0;
 }
 

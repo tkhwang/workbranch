@@ -222,6 +222,25 @@ export function scrubMessage(text: string, limit = MESSAGE_CHARS): string {
 	return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : clean;
 }
 
+/**
+ * A reply's words without its Markdown marks, which the dashboard does not
+ * render. Cleaned again afterwards: dropping marks can join a credential's
+ * halves.
+ */
+export function plainReply(text: string): string {
+	const table = /\|\s*:?-{3,}/.test(text);
+	const bare = text
+		.replace(/\|(?:\s*:?-{3,}:?\s*\|)+/g, "|")
+		.replace(/```\w*/g, "")
+		.replace(/`/g, "")
+		.replace(/\*\*(?=\S)(.+?)\*\*/g, "$1")
+		// A mark whose pair was clipped away.
+		.replace(/(^|\s)\*\*(?=\S)/g, "$1")
+		.replace(/(^|\s)#{1,6}\s+/g, "$1")
+		.replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1");
+	return scrubMessage(table ? bare.replace(/(?:\s*\|)+\s*/g, " · ") : bare);
+}
+
 // The collector clips a kept message shorter than the latest prompt and
 // response it also keeps; a clipped message still stands for the full text.
 function sameText(full: string, kept: string): boolean {

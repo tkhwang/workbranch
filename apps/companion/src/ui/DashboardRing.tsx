@@ -73,7 +73,7 @@ export function formatAgo(at: number, now: number): string {
 	return `${Math.floor(hours / 24)}일 전`;
 }
 
-const TEST_MARKS: Readonly<Record<RingSummary["tests"], string>> = {
+export const TEST_MARKS: Readonly<Record<RingSummary["tests"], string>> = {
 	passed: "✓",
 	failed: "✗",
 	unknown: "?",
@@ -632,7 +632,7 @@ function Face({
 	);
 }
 
-const MESSAGE_LABELS: Readonly<Record<TaskMessage["kind"], string>> = {
+export const MESSAGE_LABELS: Readonly<Record<TaskMessage["kind"], string>> = {
 	prompt: "Human",
 	response: "AI",
 	commit: "Commit",

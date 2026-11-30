@@ -274,8 +274,8 @@ describe("task detail", () => {
 		expect(lead).toMatch(/Claude.*내 응답 대기 · 권한 요청.*5m/);
 		expect(lead).not.toContain("subagent");
 		expect(helper).toMatch(/Codex.*subagent.*턴 종료.*1h 05m/);
-		expect(helper).toContain(
-			"4 files · +530 −133 · tests ✓ · 1 commit · todos 2/4",
+		expect(helper?.replace(/[|\s]+/g, " ")).toMatch(
+			/todos 2\/4 .*4 files .*\+530 −133 .*tests ✓ .*1 commit/,
 		);
 	});
 
@@ -285,6 +285,56 @@ describe("task detail", () => {
 		const shown = interactive(modelOf(two, true), open("t1"));
 		expect(shown).toContain("▸ Edit store.rs");
 		expect(shown).toContain("▸ fix the store");
+	});
+
+	it("adds recent work, repos and the conversation, its words only with details on", () => {
+		const worked = session("t1", {
+			turns: [
+				{ kind: "prompt", at: NOW_SECONDS - 600 },
+				{ kind: "agent", at: NOW_SECONDS - 300 },
+			],
+			calls: [
+				{ tool: "Bash", at: NOW_SECONDS - 500 },
+				{ tool: "Bash", at: NOW_SECONDS - 400, failed: true },
+			],
+			messages: [
+				{ kind: "prompt", text: "fix the chart", at: NOW_SECONDS - 600 },
+				{ kind: "response", text: "chart fixed", at: NOW_SECONDS - 300 },
+			],
+		});
+		const withRepo = (details: boolean) => {
+			const model = modelOf([worked], details);
+			const repos = [
+				{
+					name: "api",
+					branch: "feat/api",
+					dirty: true,
+					changedFiles: 3,
+					ahead: 2,
+					behind: 0,
+				},
+			];
+			return interactive(
+				{ ...model, tasks: model.tasks.map((task) => ({ ...task, repos })) },
+				open("t1"),
+			);
+		};
+		const hidden = withRepo(false);
+		expect(hidden).toContain("<dt>실행</dt><dd>10m</dd>");
+		expect(hidden).toContain("<dt>요청</dt><dd>1</dd>");
+		expect(hidden).toContain("<dd>2 (실패 1)</dd>");
+		expect(hidden).toContain("feat/api");
+		expect(hidden).toContain("변경 파일 3 · ↑2");
+		expect(hidden).not.toContain("chart");
+		expect(hidden).not.toContain("최근 대화");
+
+		const shown = withRepo(true);
+		expect(shown).toMatch(
+			/chat-row" data-kind="response".*chat-avatar.*Claude.*chart fixed.*chat-row" data-kind="prompt".*fix the chart/,
+		);
+		expect(shown).toContain("detail-timeline-start");
+		// Listed once: the ring leaves its newest message to the conversation.
+		expect(shown.match(/chart fixed/g)).toHaveLength(1);
 	});
 
 	it("says which session nobody sees now, and which ended in an error", () => {
@@ -314,8 +364,8 @@ describe("task detail", () => {
 				),
 				open("t1"),
 			);
-		expect(many(5)).not.toContain("data-dense");
-		expect(many(6)).toContain("data-dense");
+		expect(many(3)).not.toContain("data-dense");
+		expect(many(4)).toContain("data-dense");
 		expect(sessionsIn(many(12))).toHaveLength(12);
 		expect(many(12)).not.toContain("detail-sessions-more");
 		expect(sessionsIn(many(14))).toHaveLength(12);

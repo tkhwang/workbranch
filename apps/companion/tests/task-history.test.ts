@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MainTaskRow } from "../src/application/state";
 import {
 	mergeIntervals,
+	plainReply,
 	recentMessages,
 	scrubMessage,
 	sessionIntervals,
@@ -203,6 +204,24 @@ describe("turn outcomes", () => {
 				{ state: "finished", start: 40, end: 100, outcome: "tool-error" },
 			]),
 		).toEqual([{ at: 40, error: false }]);
+	});
+});
+
+describe("plainReply", () => {
+	it("drops Markdown marks and keeps the words", () => {
+		expect(plainReply("## Done **fixed** `a.ts`, see [docs](x.md)")).toBe(
+			"Done fixed a.ts, see docs",
+		);
+		expect(plainReply("| A | B | |---|---| | 1 | **2** | end **cl…")).toBe(
+			"· A · B · 1 · 2 · end cl…",
+		);
+		expect(plainReply("a || b, 2 ** 3, __init__")).toBe(
+			"a || b, 2 ** 3, __init__",
+		);
+	});
+
+	it("withholds a credential that only dropping marks puts together", () => {
+		expect(plainReply("pass**word** is x")).toBe("[sensitive content omitted]");
 	});
 });
 

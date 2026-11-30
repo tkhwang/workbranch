@@ -580,6 +580,8 @@ describe("a ring's sessions", () => {
 				failed: false,
 				progress: undefined,
 				summary: undefined,
+				spans: [{ state: "waiting", from: 1 - 60 / 10800, to: 1 }],
+				starts: [],
 				activity: undefined,
 			},
 			{
@@ -598,6 +600,8 @@ describe("a ring's sessions", () => {
 					tests: "passed",
 					commits: 0,
 				},
+				spans: [{ state: "finished", from: 1 - 600 / 10800, to: 1 }],
+				starts: [],
 				activity: undefined,
 			},
 		]);

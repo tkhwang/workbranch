@@ -2,14 +2,17 @@
 // turn with now at the top, and the task's states run around it clockwise
 // from old to new. Angles are SVG degrees (clockwise from three o'clock), so
 // the view only maps them to points.
-import type { AgentSession } from "../domain/model";
+import type { AgentSession, Repo } from "../domain/model";
 import type { MainTaskRow } from "./state";
 import {
+	type HistorySegment,
 	type HistoryState,
 	mergeIntervals,
+	plainReply,
 	recentMessages,
 	scrubMessage,
 	sessionIntervals,
+	sessionMessages,
 	type TaskMessage,
 	turnEnds,
 } from "./taskHistory";
@@ -31,6 +34,8 @@ export const RECENT_CALL_SECONDS = 30 * 60;
 export const FRESH_CALL_SECONDS = 3;
 /** Files shown around a ring, at most. */
 export const RING_FILES = 6;
+/** Messages a task's own screen lists, at most. */
+export const DETAIL_MESSAGES = 10;
 /** Files closer than this on the ring would overlap; later ones step back. */
 const FILE_SPACING_DEGREES = 16;
 
@@ -156,6 +161,18 @@ export type RingSummary = {
 	readonly commits: number;
 };
 
+/** A span on a session's own timeline, as shares of the window from 0 to 1. */
+export type RingSpan = {
+	readonly state: HistoryState;
+	readonly from: number;
+	readonly to: number;
+};
+
+/** A message and, for a reply, whose it is. */
+export type RingMessage = TaskMessage & {
+	readonly agent: AgentSession["provider"] | undefined;
+};
+
 /** One agent session of a task, for the task's own screen; never its id. */
 export type RingSession = {
 	readonly agent: AgentSession["provider"];
@@ -171,8 +188,33 @@ export type RingSession = {
 	readonly failed: boolean;
 	readonly progress: RingProgress | undefined;
 	readonly summary: RingSummary | undefined;
+	/** What it did within the ring's window, oldest first. */
+	readonly spans: readonly RingSpan[];
+	/** Where its turns began, as shares of the window. */
+	readonly starts: readonly number[];
 	/** What it does now; only with work details on. */
 	readonly activity: string | undefined;
+};
+
+/** Where one of the task's worktrees stands; numbers and names only. */
+export type RingRepo = {
+	readonly name: string;
+	readonly branch: string;
+	readonly dirty: boolean;
+	/** Undefined when the CLI does not count changed files. */
+	readonly changedFiles: number | undefined;
+	readonly ahead: number;
+	readonly behind: number;
+};
+
+/** What the task's sessions did within the ring's window. */
+export type RingWork = {
+	readonly runningSeconds: number;
+	readonly waitingSeconds: number;
+	/** Requests the user sent. */
+	readonly requests: number;
+	readonly calls: number;
+	readonly failedCalls: number;
 };
 
 /** A recently touched file, placed near its last touch. */
@@ -208,6 +250,10 @@ export type RingModel = {
 	 */
 	readonly activity: string | undefined;
 	readonly message: TaskMessage | undefined;
+	/** The newest messages, newest first; empty unless work details are on. */
+	readonly messages: readonly RingMessage[];
+	readonly repos: readonly RingRepo[];
+	readonly work: RingWork;
 	/** The todo list of the task's most recently updated session that has one. */
 	readonly progress: RingProgress | undefined;
 	/** The summary of the turn that ended last among the task's sessions. */
@@ -348,8 +394,70 @@ function sessionActivity(
 		: undefined;
 }
 
-function ringSession(session: AgentSession, details: boolean): RingSession {
+function secondsIn(
+	segments: readonly HistorySegment[],
+	state: HistoryState,
+): number {
+	return segments
+		.filter((segment) => segment.state === state)
+		.reduce((sum, segment) => sum + segment.end - segment.start, 0);
+}
+
+function ringRepo(repo: Repo): RingRepo {
 	return {
+		name: repo.name,
+		branch: repo.branch,
+		dirty: repo.dirty,
+		changedFiles: repo.activityAvailable ? repo.changedFiles : undefined,
+		ahead: repo.ahead,
+		behind: repo.behind,
+	};
+}
+
+// The session a reply came from; a request or a commit has none.
+function agentOf(
+	row: MainTaskRow,
+	message: TaskMessage,
+): AgentSession["provider"] | undefined {
+	if (message.kind !== "response") return undefined;
+	return row.sessions.find((session) =>
+		sessionMessages(session).some(
+			(own) =>
+				own.kind === message.kind &&
+				own.at === message.at &&
+				own.text === message.text,
+		),
+	)?.provider;
+}
+
+function detailMessages(row: MainTaskRow): readonly RingMessage[] {
+	return recentMessages(row, DETAIL_MESSAGES).map((message) => ({
+		...message,
+		text: message.kind === "response" ? plainReply(message.text) : message.text,
+		agent: agentOf(row, message),
+	}));
+}
+
+function ringSession(
+	session: AgentSession,
+	details: boolean,
+	now: number,
+	windowSeconds: number,
+): RingSession {
+	const from = now - windowSeconds;
+	const share = (at: number) =>
+		Math.min(Math.max((at - from) / windowSeconds, 0), 1);
+	return {
+		spans: mergeIntervals(sessionIntervals(session, now), from, now).map(
+			(span) => ({
+				state: span.state,
+				from: share(span.start),
+				to: share(span.end),
+			}),
+		),
+		starts: (session.turns ?? [])
+			.filter((turn) => turn.at >= from)
+			.map((turn) => share(turn.at)),
 		agent: session.provider,
 		subagent: session.agentId !== "",
 		state: session.state,
@@ -378,6 +486,12 @@ export function buildRing(
 	const calls = taskCalls(row, now - windowSeconds).map((call) =>
 		details ? call : { ...call, files: [] },
 	);
+	const turns = row.sessions
+		.flatMap((s) => s.turns ?? [])
+		.filter((turn) => turn.at >= now - windowSeconds)
+		.sort((a, b) => a.at - b.at);
+	const messages = details ? detailMessages(row) : [];
+	const [newest] = messages;
 	const recentFrom = now - RECENT_CALL_SECONDS;
 	const recent = calls.filter((call) => call.at >= recentFrom);
 	const counts = new Map<ToolGroup, number>();
@@ -409,11 +523,10 @@ export function buildRing(
 			angle: angle(end.at),
 			error: end.error,
 		})),
-		turnStarts: row.sessions
-			.flatMap((s) => s.turns ?? [])
-			.filter((turn) => turn.at >= now - windowSeconds)
-			.sort((a, b) => a.at - b.at)
-			.map((turn) => ({ angle: angle(turn.at), kind: turn.kind })),
+		turnStarts: turns.map((turn) => ({
+			angle: angle(turn.at),
+			kind: turn.kind,
+		})),
 		calls: calls.map((call) => ({
 			angle: angle(call.at),
 			group: toolGroup(call.tool),
@@ -431,7 +544,19 @@ export function buildRing(
 		files: recentFiles(recent, angle),
 		recentCalls: recent.length,
 		activity: sessionActivity(lead, details),
-		message: details ? recentMessages(row, 1)[0] : undefined,
+		message:
+			newest === undefined
+				? undefined
+				: { kind: newest.kind, text: newest.text, at: newest.at },
+		messages,
+		repos: row.repos.map(ringRepo),
+		work: {
+			runningSeconds: secondsIn(segments, "running"),
+			waitingSeconds: secondsIn(segments, "waiting"),
+			requests: turns.filter((turn) => turn.kind === "prompt").length,
+			calls: calls.length,
+			failedCalls: calls.filter((call) => call.failed).length,
+		},
 		progress: progressOf(row, details),
 		summary: summaryOf(row),
 		// The lead's own outcome decides; the log's last turn end only when the
@@ -441,7 +566,9 @@ export function buildRing(
 			(lead !== undefined && lead.outcome !== ""
 				? lead.outcome === "error"
 				: turnEndsOf.at(-1)?.error === true),
-		sessions: row.sessions.map((session) => ringSession(session, details)),
+		sessions: row.sessions.map((session) =>
+			ringSession(session, details, now, windowSeconds),
+		),
 		nowAngle: angle(now),
 		logged: row.sessions.some(
 			(s) => s.transitions !== undefined && s.transitions.length > 0,
