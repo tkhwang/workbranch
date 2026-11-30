@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.44.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.43.0...workbranch-companion-v2.44.0) (2026-11-30)
+
+
+### Features
+
+* **companion:** 링 아래 최신 메시지를 말풍선으로 보이기 ([2346e26](https://github.com/tkhwang/workbranch/commit/2346e267dcaaf2f0835919e4150ad2fe31a816d5))
+* **companion:** 상세 화면에 최근 작업량·저장소·대화 더하기 ([3ffaf45](https://github.com/tkhwang/workbranch/commit/3ffaf454b74f423ecb56049ed30e6dd3051c229e))
+* **companion:** 상세 화면에 최근 작업량·저장소·대화 더하기 ([301bdcf](https://github.com/tkhwang/workbranch/commit/301bdcf569274ba61e3633f7e0946f7a73f18c20))
+
+
+### Bug Fixes
+
+* **companion:** PR [#284](https://github.com/tkhwang/workbranch/issues/284) 리뷰 지적 반영 ([5dfd81f](https://github.com/tkhwang/workbranch/commit/5dfd81f5d7ce1332007fb8ec4aa9eb8eba6f2e2c))
+* **companion:** PR [#284](https://github.com/tkhwang/workbranch/issues/284) 추가 리뷰 지적 반영 ([723a8a9](https://github.com/tkhwang/workbranch/commit/723a8a90f4c4ac659fe8e4003f12c563b6e67241))
+
 ## [2.43.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.42.0...workbranch-companion-v2.43.0) (2026-11-30)
 
 
