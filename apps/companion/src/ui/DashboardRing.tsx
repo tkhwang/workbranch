@@ -10,6 +10,7 @@
 import type { ReactNode } from "react";
 import type {
 	RingCall,
+	RingMessage,
 	RingModel,
 	RingSummary,
 	WaitReason,
@@ -632,14 +633,50 @@ function Face({
 	);
 }
 
-export const MESSAGE_LABELS: Readonly<Record<TaskMessage["kind"], string>> = {
+const MESSAGE_LABELS: Readonly<Record<TaskMessage["kind"], string>> = {
 	prompt: "Human",
 	response: "AI",
 	commit: "Commit",
 };
 
-// Work details under a large ring's name: what it does now, and its newest
-// request, reply or commit. The model leaves both out unless Settings asks.
+/**
+ * A message as a chat bubble. Who speaks is its side: the user right, an agent
+ * left, a commit on a line of its own.
+ */
+export function ChatMessage({
+	message,
+	now,
+}: {
+	readonly message: RingMessage;
+	/** Epoch seconds. */
+	readonly now: number;
+}) {
+	return (
+		<div className="chat-row" data-kind={message.kind}>
+			{message.agent === undefined ? null : (
+				<span className="chat-avatar">
+					<ProviderIcon provider={message.agent} />
+				</span>
+			)}
+			<div className="chat-body">
+				<p className="chat-meta">
+					<span className="chat-who">
+						{message.agent === undefined
+							? MESSAGE_LABELS[message.kind]
+							: AGENT_NAMES[message.agent]}
+					</span>{" "}
+					{formatAgo(message.at, now)}
+				</p>
+				<div className="chat-bubble">
+					<p>{message.text}</p>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+// Work details under a large ring: what it does now, and its newest request,
+// reply or commit. The model leaves both out unless Settings asks.
 function Details({ ring, now }: { ring: RingModel; now: number }) {
 	return (
 		<>
@@ -647,15 +684,7 @@ function Details({ ring, now }: { ring: RingModel; now: number }) {
 				<span className="ring-activity">▸ {ring.activity}</span>
 			)}
 			{ring.message === undefined ? null : (
-				<span className="ring-message">
-					<span className="ring-message-kind" data-kind={ring.message.kind}>
-						{MESSAGE_LABELS[ring.message.kind]}
-					</span>
-					<span className="ring-message-text">{ring.message.text}</span>
-					<span className="ring-message-ago">
-						{formatAgo(ring.message.at, now)}
-					</span>
-				</span>
+				<ChatMessage message={ring.message} now={now} />
 			)}
 		</>
 	);

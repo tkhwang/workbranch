@@ -242,6 +242,12 @@
 	width: 100%;
 }
 
+/* Bubbles under the rings take some of the rings' height, the same from all
+   of them, so the faces stay in line. */
+.rings[data-chat] .ring-face {
+	max-height: 46vh;
+}
+
 /* A compact ring stands beside its text, a grid cell per task: the title
    at the top of that column, the status at the bottom. */
 .ring[data-size="compact"] {
@@ -635,9 +641,10 @@
 	font-size: 28px;
 }
 
-/* Messages read like chat, so they start at the cell's left edge whatever
-   their length. */
+/* Reads like chat, so it spans the cell: what others say starts at its left
+   edge, what the user says ends at its right. */
 .ring-caption {
+	--unit: min(1vh, 1vw);
 	align-items: flex-start;
 	display: flex;
 	flex-direction: column;
@@ -707,35 +714,127 @@
 	white-space: nowrap;
 }
 
-.ring-message {
-	align-items: baseline;
-	color: var(--muted);
+/* A message as a chat bubble, under a large ring and in a task's
+   conversation. Sized by the --unit of what holds it. */
+.chat-row {
+	align-items: flex-end;
 	display: flex;
-	font-size: clamp(11px, 1.6vh, 21px);
-	gap: 0.8vh;
-	max-width: 100%;
-	min-width: 0;
-}
-
-.ring-message-kind {
-	color: var(--faint);
 	flex: none;
-	font-size: 0.8em;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
+	gap: 0.8em;
+	padding-top: calc(1.1 * var(--unit));
+	font-size: clamp(12px, calc(1.7 * var(--unit)), 22px);
+	width: 100%;
 }
 
-.ring-message-text {
+.chat-row[data-kind="prompt"] {
+	justify-content: flex-end;
+}
+
+.chat-avatar {
+	align-items: center;
+	background: var(--surface-2);
+	border: 1px solid var(--line);
+	border-radius: 50%;
+	display: inline-flex;
+	flex: none;
+	height: 2.1em;
+	justify-content: center;
+	width: 2.1em;
+}
+
+.chat-avatar .provider-icon {
+	color: var(--dashboard-ink);
+	height: 1.2em;
+	width: 1.2em;
+}
+
+.chat-body {
+	display: flex;
+	flex-direction: column;
+	max-width: 84%;
 	min-width: 0;
+}
+
+.chat-meta {
+	color: var(--faint);
+	font-size: 0.82em;
+	margin: 0 0.4em calc(0.3 * var(--unit));
+}
+
+.chat-who {
+	font-weight: 600;
+}
+
+.chat-row[data-kind="prompt"] .chat-meta {
+	text-align: right;
+}
+
+.chat-bubble {
+	background: var(--surface-2);
+	border-radius: 1em 1em 1em 0.25em;
+	color: var(--dashboard-ink);
+	padding: 0.5em 0.85em;
+}
+
+/* The clamp sits inside the padding, which would show a cut fourth line. */
+.chat-bubble p {
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	display: -webkit-box;
+	line-height: 1.4;
+	margin: 0;
 	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	overflow-wrap: anywhere;
 }
 
-.ring-message-ago {
-	color: var(--faint);
+.chat-row[data-kind="prompt"] .chat-bubble {
+	align-self: flex-end;
+	background: color-mix(in srgb, var(--accent) 30%, var(--surface-1));
+	border-radius: 1em 1em 0.25em 1em;
+}
+
+/* A commit is an event between messages, not someone speaking. */
+.chat-row[data-kind="commit"] .chat-body {
+	align-items: center;
+	color: var(--muted);
+	flex: 1;
+	flex-direction: row;
+	font-size: 0.9em;
+	max-width: 100%;
+}
+
+.chat-row[data-kind="commit"] .chat-body::before,
+.chat-row[data-kind="commit"] .chat-body::after {
+	background: var(--line);
+	content: "";
+	flex: 1 1 1em;
+	height: 1px;
+	min-width: 1em;
+}
+
+.chat-row[data-kind="commit"] .chat-meta {
 	flex: none;
+	margin: 0 0 0 0.8em;
+}
+
+.chat-row[data-kind="commit"] .chat-bubble {
+	background: none;
+	color: inherit;
+	min-width: 0;
+	padding: 0 0.8em;
+}
+
+.chat-row[data-kind="commit"] .chat-bubble p {
+	-webkit-line-clamp: 1;
+}
+
+/* Under a ring there is room for two lines. */
+.ring-caption .chat-row {
+	padding-top: 0.4vh;
+}
+
+.ring-caption .chat-bubble p {
+	-webkit-line-clamp: 2;
 }
 
 @keyframes ring-pulse {

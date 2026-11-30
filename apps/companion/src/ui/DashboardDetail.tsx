@@ -11,10 +11,9 @@ import type {
 import { runtimeLabels } from "../domain/model";
 import {
 	AGENT_NAMES,
+	ChatMessage,
 	DashboardRing,
-	formatAgo,
 	formatElapsed,
-	MESSAGE_LABELS,
 	occurrenceKeys,
 	repoTone,
 	summaryLine,
@@ -247,8 +246,7 @@ function Repos({ repos }: { readonly repos: readonly RingRepo[] }) {
 	);
 }
 
-// Who speaks is the bubble's side: the user right, an agent left, a commit on
-// a line of its own. Listed newest first and drawn upwards from the bottom, so
+// Listed newest first and drawn upwards from the bottom, so
 // what a short screen drops is the oldest.
 function Conversation({
 	messages,
@@ -263,26 +261,7 @@ function Conversation({
 	return (
 		<section aria-label="최근 대화" className="detail-chat">
 			{messages.map((message, index) => (
-				<div className="chat-row" data-kind={message.kind} key={keys[index]}>
-					{message.agent === undefined ? null : (
-						<span className="chat-avatar">
-							<ProviderIcon provider={message.agent} />
-						</span>
-					)}
-					<div className="chat-body">
-						<p className="chat-meta">
-							<span className="chat-who">
-								{message.agent === undefined
-									? MESSAGE_LABELS[message.kind]
-									: AGENT_NAMES[message.agent]}
-							</span>{" "}
-							{formatAgo(message.at, now)}
-						</p>
-						<div className="chat-bubble">
-							<p>{message.text}</p>
-						</div>
-					</div>
-				</div>
+				<ChatMessage key={keys[index]} message={message} now={now} />
 			))}
 		</section>
 	);

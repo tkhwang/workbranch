@@ -256,7 +256,7 @@ export type RingModel = {
 	 * names likewise, so no work text reaches the lock screen unless asked.
 	 */
 	readonly activity: string | undefined;
-	readonly message: TaskMessage | undefined;
+	readonly message: RingMessage | undefined;
 	/** The newest messages, newest first; empty unless work details are on. */
 	readonly messages: readonly RingMessage[];
 	readonly repos: readonly RingRepo[];
@@ -501,7 +501,6 @@ export function buildRing(
 		.filter((turn) => turn.at >= now - windowSeconds)
 		.sort((a, b) => a.at - b.at);
 	const messages = details ? detailMessages(row) : [];
-	const [newest] = messages;
 	const recentFrom = now - RECENT_CALL_SECONDS;
 	const recent = calls.filter((call) => call.at >= recentFrom);
 	const counts = new Map<ToolGroup, number>();
@@ -554,10 +553,7 @@ export function buildRing(
 		files: recentFiles(recent, angle),
 		recentCalls: recent.length,
 		activity: sessionActivity(lead, details),
-		message:
-			newest === undefined
-				? undefined
-				: { kind: newest.kind, text: newest.text, at: newest.at },
+		message: messages[0],
 		messages,
 		repos: row.repos.map(ringRepo),
 		work: {
