@@ -512,16 +512,21 @@ describe("DashboardRing", () => {
 		const detailed: RingModel = {
 			...busy,
 			activity: "Edit: store.rs",
-			message: { kind: "response", text: "Tests pass.", at: NOW_SECONDS - 120 },
+			message: {
+				kind: "response",
+				text: "Tests pass.",
+				at: NOW_SECONDS - 120,
+				agent: "codex",
+			},
 		};
 		const large = draw(detailed);
 		expect(large).toContain(">▸ Edit: store.rs<");
-		expect(large).toContain('data-kind="response">AI<');
-		expect(large).toContain(">Tests pass.<");
-		expect(large).toContain(">2분 전<");
+		expect(large).toMatch(
+			/chat-row" data-kind="response"><span class="chat-avatar">.*chat-who">Codex<\/span> 2분 전.*<p>Tests pass\.<\/p>/,
+		);
 		const compact = draw(detailed, "compact");
 		expect(compact).not.toContain("ring-activity");
-		expect(compact).not.toContain("ring-message");
+		expect(compact).not.toContain("chat-row");
 		expect(draw(busy)).not.toContain("ring-activity");
 	});
 

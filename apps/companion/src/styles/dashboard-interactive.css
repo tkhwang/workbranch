@@ -90,6 +90,7 @@
 	flex: 1;
 	gap: 2vh 4vw;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	min-height: 0;
 }
 
@@ -98,8 +99,117 @@
 	width: min(100%, 60vh);
 }
 
-.detail-sessions {
+.detail-panel {
+	align-self: stretch;
+	display: flex;
+	flex-direction: column;
+	gap: calc(2.4 * var(--unit));
+	justify-content: center;
+	min-height: 0;
 	min-width: 0;
+}
+
+.detail-sessions {
+	flex: none;
+	min-width: 0;
+}
+
+/* Takes the height the sessions leave. A block that does not fit wraps into
+   a second column, out of sight, so nothing is ever cut mid-line. The empty
+   first item lets even the first block wrap. */
+.detail-rest {
+	align-content: flex-start;
+	column-gap: 1em;
+	display: flex;
+	flex: 0 1 auto;
+	flex-flow: column wrap;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.detail-rest::before {
+	content: "";
+	width: 100%;
+}
+
+.detail-block {
+	flex: none;
+	min-width: 0;
+	padding-bottom: calc(2 * var(--unit));
+	width: 100%;
+}
+
+.detail-work {
+	display: grid;
+	gap: 1vw;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin: 0;
+}
+
+.detail-work dt {
+	color: var(--faint);
+	font-size: clamp(11px, calc(1.5 * var(--unit)), 20px);
+}
+
+.detail-work dd {
+	color: var(--dashboard-ink);
+	font-size: clamp(13px, calc(2.2 * var(--unit)), 29px);
+	font-variant-numeric: tabular-nums;
+	margin: calc(0.3 * var(--unit)) 0 0;
+	white-space: nowrap;
+}
+
+.detail-repos {
+	display: flex;
+	flex-direction: column;
+	font-size: clamp(12px, calc(1.8 * var(--unit)), 23px);
+	gap: calc(0.6 * var(--unit));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.detail-repos li {
+	align-items: baseline;
+	display: flex;
+	gap: 1em;
+}
+
+.detail-repos .ring-repo-name,
+.detail-repo-facts {
+	flex: none;
+}
+
+.detail-repo-branch {
+	color: var(--muted);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail-repo-facts {
+	color: var(--muted);
+	font-variant-numeric: tabular-nums;
+	margin-left: auto;
+}
+
+/* Fills what is left, oldest message on top. Like .detail-rest, what does
+   not fit wraps out of sight, here the oldest. */
+.detail-chat {
+	align-content: flex-start;
+	column-gap: 1em;
+	display: flex;
+	flex: 1 1 0;
+	flex-flow: column-reverse wrap;
+	justify-content: flex-end;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.detail-chat::before {
+	content: "";
+	width: 100%;
 }
 
 .detail-sessions-title {
@@ -124,7 +234,9 @@
 	border: 1px solid var(--line);
 	border-left: 3px solid var(--tone);
 	border-radius: 6px;
+	overflow: hidden;
 	padding: calc(1.1 * var(--unit)) 1vw;
+	position: relative;
 }
 
 .detail-session[data-state="running"] {
@@ -214,6 +326,122 @@
 	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+.detail-axis {
+	color: var(--faint);
+	float: right;
+	font-size: 0.75em;
+	font-weight: 400;
+}
+
+.detail-timeline {
+	background: var(--surface-3);
+	border-radius: 999px;
+	height: calc(0.9 * var(--unit));
+	margin: calc(0.9 * var(--unit)) 0 0;
+	overflow: hidden;
+	position: relative;
+}
+
+.detail-timeline-span {
+	bottom: 0;
+	min-width: 2px;
+	position: absolute;
+	top: 0;
+}
+
+.detail-timeline-span[data-state="running"] {
+	background: var(--runtime-running);
+}
+
+.detail-timeline-span[data-state="waiting"] {
+	background: var(--runtime-waiting);
+}
+
+.detail-timeline-span[data-state="finished"] {
+	background: color-mix(in srgb, var(--runtime-finished) 45%, transparent);
+}
+
+.detail-timeline-start {
+	background: var(--dashboard-ink);
+	bottom: 0;
+	margin-left: -1px;
+	position: absolute;
+	top: 0;
+	width: 2px;
+}
+
+.detail-todos,
+.detail-chips {
+	align-items: center;
+	color: var(--muted);
+	display: flex;
+	font-size: clamp(11px, calc(1.6 * var(--unit)), 21px);
+	gap: 0.8em;
+	margin: calc(0.8 * var(--unit)) 0 0;
+}
+
+.detail-todos-count {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.detail-todos-bar {
+	background: var(--surface-3);
+	border-radius: 999px;
+	flex: 0 0 30%;
+	height: 0.5em;
+	overflow: hidden;
+}
+
+.detail-todos-done {
+	background: var(--dashboard-ink);
+	border-radius: inherit;
+	display: block;
+	height: 100%;
+}
+
+.detail-todos-active {
+	color: var(--runtime-running);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.detail-chips {
+	flex-wrap: wrap;
+	gap: 0.5em;
+}
+
+.detail-chip {
+	background: var(--surface-2);
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	font-variant-numeric: tabular-nums;
+	padding: 0.1em 0.75em;
+}
+
+.detail-added,
+.detail-chip[data-tests="passed"] {
+	color: var(--done);
+}
+
+.detail-removed,
+.detail-chip[data-tests="failed"] {
+	color: var(--blocked);
+}
+
+/* One line has no room for the bar, so it runs along the card's foot. */
+.detail-session-list[data-dense] .detail-timeline {
+	border-radius: 0;
+	bottom: 0;
+	height: 3px;
+	left: 0;
+	margin: 0;
+	position: absolute;
+	right: 0;
+}
+
 /* Many sessions: one line each. */
 .detail-session-list[data-dense] {
 	gap: calc(0.6 * var(--unit));
@@ -249,12 +477,16 @@
 
 @media (orientation: portrait) {
 	.detail {
-		align-content: center;
 		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 	}
 
 	.detail .ring {
 		width: 100%;
+	}
+
+	.detail-panel {
+		justify-content: flex-start;
 	}
 
 	.detail .ring-face {

@@ -136,6 +136,12 @@ function Rings({
 			<section
 				aria-label="작업"
 				className="rings"
+				data-chat={
+					layout.mode === "large" &&
+					layout.rings.some((ring) => ring.message !== undefined)
+						? ""
+						: undefined
+				}
 				data-columns={layout.columns}
 				data-mode={layout.mode}
 			>

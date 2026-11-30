@@ -3,7 +3,7 @@
 // commits. The dashboard's views draw from these rules, so every view and the
 // board agree on what a task was doing and what text may reach the screen.
 import type { WorkbranchRuntimeTransition } from "@workbranch/contract";
-import type { AgentSession } from "../domain/model";
+import { type AgentSession, sessionKey } from "../domain/model";
 import type { MainTaskRow } from "./state";
 
 /** Recent messages kept for a task. */
@@ -30,6 +30,11 @@ export type TaskMessage = {
 	readonly text: string;
 	/** Epoch seconds. */
 	readonly at: number;
+};
+
+/** A message among the task's, a reply with whose it is. */
+export type SourcedMessage = TaskMessage & {
+	readonly agent?: AgentSession["provider"];
 };
 
 // When sessions of one task overlap, the board's rule decides what the task
@@ -222,6 +227,52 @@ export function scrubMessage(text: string, limit = MESSAGE_CHARS): string {
 	return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : clean;
 }
 
+/**
+ * A reply's words without its Markdown marks, which the dashboard does not
+ * render. The collector folds lines into one, so a list or quote mark is
+ * certain only at the start; further in, `-`, `*` and `>` may be prose or
+ * operators and stay. Code keeps its own characters. Cleaned again
+ * afterwards: dropping marks can join a credential's halves.
+ */
+export function plainReply(text: string): string {
+	const code: string[] = [];
+	const mask = (span: string) => {
+		code.push(span);
+		return `\u0000${code.length - 1}\u0000`;
+	};
+	const masked = text
+		.replaceAll("\u0000", "")
+		// A fence's language ends at a space; its closing mark may be clipped.
+		.replace(/```(?:[\w+#.-]*\s)?([\s\S]*?)(?:```|$)/g, (_, body: string) =>
+			mask(body.trim()),
+		)
+		.replace(/`([^`]+)`/g, (_, span: string) => mask(span))
+		.replace(/`/g, "");
+	const table = /\|\s*:?-{3,}/.test(masked);
+	const bare = masked
+		.replace(/\|(?:\s*:?-{3,}:?\s*\|)+/g, "|")
+		.replace(/^\s*(?:>\s+)*(?:[-*+]\s+(?:\[[ xX]\]\s+)?)?/, "")
+		.replace(/!?\[([^\]]*)\]\([^)\s]+\)/g, "$1")
+		.replace(/\*\*(?=\S)(.+?)\*\*/g, "$1")
+		// A mark whose pair was clipped away.
+		.replace(/(^|\s)\*\*(?=\S)/g, "$1")
+		// Not `a * b` or `*.ts`: an emphasis hugs its words.
+		.replace(
+			/(^|[\s(])\*([^\s*.](?:[^*]*[^\s*])?)\*(?=$|[\s.,;:!?)…])/g,
+			"$1$2",
+		)
+		.replace(/(^|\s)#{1,6}\s+/g, "$1");
+	const plain = table ? bare.replace(/(?:\s*\|)+\s*/g, " · ") : bare;
+	return scrubMessage(
+		plain
+			.split("\u0000")
+			.map((part, index) =>
+				index % 2 === 1 ? (code[Number(part)] ?? "") : part,
+			)
+			.join(""),
+	);
+}
+
 // The collector clips a kept message shorter than the latest prompt and
 // response it also keeps; a clipped message still stands for the full text.
 function sameText(full: string, kept: string): boolean {
@@ -276,11 +327,23 @@ export function sessionMessages(session: AgentSession): readonly TaskMessage[] {
 export function recentMessages(
 	row: MainTaskRow,
 	limit = TASK_MESSAGES,
-): readonly TaskMessage[] {
-	const entries = [
+): readonly SourcedMessage[] {
+	const entries: {
+		readonly message: SourcedMessage;
+		readonly order: number;
+		/** Told apart by session; the same commit in several repos is one. */
+		readonly source: string;
+	}[] = [
 		// Sessions keep messages oldest first: later ones rank higher.
 		...row.sessions.flatMap((session) =>
-			sessionMessages(session).map((message, order) => ({ message, order })),
+			sessionMessages(session).map((message, order) => ({
+				message:
+					message.kind === "response"
+						? { ...message, agent: session.provider }
+						: message,
+				order,
+				source: sessionKey(session),
+			})),
 		),
 		// The CLI lists commits newest first.
 		...row.repos.flatMap((repo) =>
@@ -291,6 +354,7 @@ export function recentMessages(
 					at: commit.at,
 				},
 				order: all.length - 1 - index,
+				source: "",
 			})),
 		),
 	];
@@ -298,12 +362,12 @@ export function recentMessages(
 	return entries
 		.filter(({ message }) => message.text !== "")
 		.sort((a, b) => b.message.at - a.message.at || b.order - a.order)
-		.map(({ message }) => message)
-		.filter((message) => {
-			const key = `${message.kind}\u0000${message.at}\u0000${message.text}`;
+		.filter(({ message, source }) => {
+			const key = `${source}\u0000${message.kind}\u0000${message.at}\u0000${message.text}`;
 			if (seen.has(key)) return false;
 			seen.add(key);
 			return true;
 		})
+		.map(({ message }) => message)
 		.slice(0, limit);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { MainTaskRow } from "../src/application/state";
 import {
 	mergeIntervals,
+	plainReply,
 	recentMessages,
 	scrubMessage,
 	sessionIntervals,
@@ -206,6 +207,58 @@ describe("turn outcomes", () => {
 	});
 });
 
+describe("plainReply", () => {
+	it("drops Markdown marks and keeps the words", () => {
+		expect(plainReply("## Done **fixed** `a.ts`, see [docs](x.md)")).toBe(
+			"Done fixed a.ts, see docs",
+		);
+		expect(plainReply("| A | B | |---|---| | 1 | **2** | end **cl…")).toBe(
+			"· A · B · 1 · 2 · end cl…",
+		);
+		expect(plainReply("a || b, 2 ** 3, __init__")).toBe(
+			"a || b, 2 ** 3, __init__",
+		);
+	});
+
+	it("drops images, single emphasis and a leading list or quote mark", () => {
+		expect(plainReply("- [x] see ![the chart](a.png), *now* (*really*).")).toBe(
+			"see the chart, now (really).",
+		);
+		expect(plainReply("> quoted *words here*")).toBe("quoted words here");
+	});
+
+	it("keeps operators, globs, identifiers and code", () => {
+		for (const text of [
+			"2 * 3 * 4",
+			"a > b - c",
+			"*.ts,*.js and src/*",
+			"_private_ and snake_case",
+		])
+			expect(plainReply(text)).toBe(text);
+		expect(plainReply("pass `**kwargs` or `a|b` to `*fn*`")).toBe(
+			"pass **kwargs or a|b to *fn*",
+		);
+	});
+
+	it("keeps the code of a fence, without its marks and language", () => {
+		expect(
+			plainReply(
+				'**Set** it: ```js const label = "**ready**"; ``` then *run*.',
+			),
+		).toBe('Set it: const label = "**ready**"; then run.');
+		expect(plainReply("```**kwargs``` and ``` a | `b` ``` end")).toBe(
+			"**kwargs and a | `b` end",
+		);
+		// The closing fence was clipped away.
+		expect(plainReply("see ```py f(**kw) # *no…")).toBe("see f(**kw) # *no…");
+		expect(plainReply("``` password ```")).toBe("[sensitive content omitted]");
+	});
+
+	it("withholds a credential that only dropping marks puts together", () => {
+		expect(plainReply("pass**word** is x")).toBe("[sensitive content omitted]");
+	});
+});
+
 describe("recentMessages", () => {
 	function repo(name: string, recentCommits: Repo["recentCommits"]): Repo {
 		return {
@@ -243,7 +296,7 @@ describe("recentMessages", () => {
 			[repo("app", [{ subject: "feat: chart", at: 350 }])],
 		);
 		expect(recentMessages(r)).toEqual([
-			{ kind: "response", text: "Chart added.", at: 400 },
+			{ kind: "response", text: "Chart added.", at: 400, agent: "claude" },
 			{ kind: "commit", text: "feat: chart", at: 350 },
 			{ kind: "prompt", text: "check the axis", at: 300 },
 		]);
@@ -257,6 +310,21 @@ describe("recentMessages", () => {
 		);
 		expect(recentMessages(r)).toEqual([
 			{ kind: "commit", text: "chore: bump", at: 50 },
+		]);
+	});
+
+	it("keeps the same reply from two sessions, each with its own agent", () => {
+		const done = { kind: "response" as const, text: "Done.", at: 400 };
+		const messages = recentMessages(
+			row([
+				session({ messages: [done] }),
+				session({ sessionId: "sub", provider: "codex", messages: [done] }),
+			]),
+		);
+		expect(messages).toHaveLength(2);
+		expect(messages.map((message) => message.agent)).toEqual([
+			"claude",
+			"codex",
 		]);
 	});
 
@@ -279,7 +347,7 @@ describe("recentMessages", () => {
 			],
 		});
 		expect(recentMessages(row([finished]))).toEqual([
-			{ kind: "response", text: "Chart added.", at: 5_000 },
+			{ kind: "response", text: "Chart added.", at: 5_000, agent: "claude" },
 			{ kind: "prompt", text: "add the chart", at: 4_000 },
 		]);
 		// Running: no reply yet, the request dated from the turn's start.
@@ -365,7 +433,7 @@ describe("review fixes for recent messages", () => {
 			messages: [{ kind: "response", text: "Chart added.", at: 5_000 }],
 		});
 		expect(recentMessages(row([s]))).toEqual([
-			{ kind: "response", text: "Chart added.", at: 5_000 },
+			{ kind: "response", text: "Chart added.", at: 5_000, agent: "claude" },
 			{ kind: "prompt", text: "add the chart", at: 4_000 },
 		]);
 	});

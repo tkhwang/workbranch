@@ -274,8 +274,8 @@ describe("task detail", () => {
 		expect(lead).toMatch(/Claude.*내 응답 대기 · 권한 요청.*5m/);
 		expect(lead).not.toContain("subagent");
 		expect(helper).toMatch(/Codex.*subagent.*턴 종료.*1h 05m/);
-		expect(helper).toContain(
-			"4 files · +530 −133 · tests ✓ · 1 commit · todos 2/4",
+		expect(helper?.replace(/[|\s]+/g, " ")).toMatch(
+			/todos 2\/4 .*4 files .*\+530 −133 .*tests ✓ .*1 commit/,
 		);
 	});
 
@@ -285,6 +285,98 @@ describe("task detail", () => {
 		const shown = interactive(modelOf(two, true), open("t1"));
 		expect(shown).toContain("▸ Edit store.rs");
 		expect(shown).toContain("▸ fix the store");
+	});
+
+	it("adds recent work, repos and the conversation, its words only with details on", () => {
+		const worked = session("t1", {
+			turns: [
+				{ kind: "prompt", at: NOW_SECONDS - 600 },
+				{ kind: "agent", at: NOW_SECONDS - 300 },
+			],
+			calls: [
+				{ tool: "Bash", at: NOW_SECONDS - 500 },
+				{ tool: "Bash", at: NOW_SECONDS - 400, failed: true },
+			],
+			messages: [
+				{ kind: "prompt", text: "fix the chart", at: NOW_SECONDS - 600 },
+				{ kind: "response", text: "chart fixed", at: NOW_SECONDS - 300 },
+			],
+		});
+		const withRepo = (details: boolean) => {
+			const model = modelOf([worked], details);
+			const repos = [
+				{
+					name: "api",
+					branch: "feat/api",
+					dirty: true,
+					changedFiles: 3,
+					ahead: 2,
+					behind: 0,
+				},
+			];
+			return interactive(
+				{ ...model, tasks: model.tasks.map((task) => ({ ...task, repos })) },
+				open("t1"),
+			);
+		};
+		const hidden = withRepo(false);
+		expect(hidden).toContain("<dt>실행</dt><dd>10m</dd>");
+		expect(hidden).toContain("<dt>요청</dt><dd>1</dd>");
+		expect(hidden).toContain("<dd>2 (실패 1)</dd>");
+		expect(hidden).toContain("feat/api");
+		expect(hidden).toContain("변경 파일 3 · ↑2");
+		expect(hidden).not.toContain("chart");
+		expect(hidden).not.toContain("최근 대화");
+
+		const shown = withRepo(true);
+		expect(shown).toMatch(
+			/chat-row" data-kind="response".*chat-avatar.*Claude.*chart fixed.*chat-row" data-kind="prompt".*fix the chart/,
+		);
+		expect(shown).toContain("detail-timeline-start");
+		// Listed once: the ring leaves its newest message to the conversation.
+		expect(shown.match(/chart fixed/g)).toHaveLength(1);
+	});
+
+	it("does not count what an older collector never logged", () => {
+		const old = interactive(modelOf([session("t1")]), open("t1"));
+		expect(old).toContain("<dt>요청</dt><dd>기록 없음</dd>");
+		// One such session makes the task's total unknown, too.
+		const logged = session("t1", {
+			turns: [{ kind: "prompt", at: NOW_SECONDS - 600 }],
+		});
+		const mixed = [logged, session("t1", { sessionId: "old" })];
+		expect(interactive(modelOf(mixed), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>기록 없음</dd>",
+		);
+		const ended = session("t1", { sessionId: "ended", state: "finished" });
+		expect(interactive(modelOf([logged, ended]), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>기록 없음</dd>",
+		);
+		// No span is drawn for a session nobody sees now, but it worked all the
+		// same, unless that was before the window.
+		for (const observation of ["stale", "uncertain"] as const)
+			for (const [ago, calls] of [
+				[600, "기록 없음"],
+				[4 * 3600, "0"],
+			] as const) {
+				const at = NOW_SECONDS - ago;
+				const unseen = session("t1", {
+					sessionId: "unseen",
+					state: "finished",
+					observation,
+					updatedAt: at,
+					stateChangedAt: at,
+				});
+				expect(interactive(modelOf([logged, unseen]), open("t1"))).toContain(
+					`<dt>도구 호출</dt><dd>${calls}</dd>`,
+				);
+			}
+		// Empty lists are left out: a turn without calls has none, and a session
+		// that did nothing within the window adds nothing.
+		const quiet = session("t1", { sessionId: "idle", state: "idle" });
+		expect(interactive(modelOf([logged, quiet]), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>0</dd>",
+		);
 	});
 
 	it("says which session nobody sees now, and which ended in an error", () => {
@@ -314,8 +406,8 @@ describe("task detail", () => {
 				),
 				open("t1"),
 			);
-		expect(many(5)).not.toContain("data-dense");
-		expect(many(6)).toContain("data-dense");
+		expect(many(3)).not.toContain("data-dense");
+		expect(many(4)).toContain("data-dense");
 		expect(sessionsIn(many(12))).toHaveLength(12);
 		expect(many(12)).not.toContain("detail-sessions-more");
 		expect(sessionsIn(many(14))).toHaveLength(12);
