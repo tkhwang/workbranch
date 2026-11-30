@@ -337,6 +337,29 @@ describe("task detail", () => {
 		expect(shown.match(/chart fixed/g)).toHaveLength(1);
 	});
 
+	it("does not count what an older collector never logged", () => {
+		const old = interactive(modelOf([session("t1")]), open("t1"));
+		expect(old).toContain("<dt>요청</dt><dd>기록 없음</dd>");
+		// One such session makes the task's total unknown, too.
+		const logged = session("t1", {
+			turns: [{ kind: "prompt", at: NOW_SECONDS - 600 }],
+		});
+		const mixed = [logged, session("t1", { sessionId: "old" })];
+		expect(interactive(modelOf(mixed), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>기록 없음</dd>",
+		);
+		const ended = session("t1", { sessionId: "ended", state: "finished" });
+		expect(interactive(modelOf([logged, ended]), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>기록 없음</dd>",
+		);
+		// Empty lists are left out: a turn without calls has none, and a session
+		// that did nothing within the window adds nothing.
+		const quiet = session("t1", { sessionId: "idle", state: "idle" });
+		expect(interactive(modelOf([logged, quiet]), open("t1"))).toContain(
+			"<dt>도구 호출</dt><dd>0</dd>",
+		);
+	});
+
 	it("says which session nobody sees now, and which ended in an error", () => {
 		const html = interactive(
 			modelOf([

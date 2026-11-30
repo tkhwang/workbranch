@@ -180,15 +180,18 @@ function Session({
 
 function Work({ task }: { readonly task: RingModel }) {
 	const { work } = task;
+	const { log } = work;
 	const facts: readonly (readonly [string, string])[] = [
 		["실행", formatElapsed(work.runningSeconds)],
 		["응답 대기", formatElapsed(work.waitingSeconds)],
-		["요청", `${work.requests}`],
+		["요청", log === undefined ? "기록 없음" : `${log.requests}`],
 		[
 			"도구 호출",
-			work.failedCalls === 0
-				? `${work.calls}`
-				: `${work.calls} (실패 ${work.failedCalls})`,
+			log === undefined
+				? "기록 없음"
+				: log.failedCalls === 0
+					? `${log.calls}`
+					: `${log.calls} (실패 ${log.failedCalls})`,
 		],
 	];
 	return (

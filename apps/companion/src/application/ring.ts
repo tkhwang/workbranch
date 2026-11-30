@@ -12,7 +12,6 @@ import {
 	recentMessages,
 	scrubMessage,
 	sessionIntervals,
-	sessionMessages,
 	type TaskMessage,
 	turnEnds,
 } from "./taskHistory";
@@ -211,10 +210,18 @@ export type RingRepo = {
 export type RingWork = {
 	readonly runningSeconds: number;
 	readonly waitingSeconds: number;
-	/** Requests the user sent. */
-	readonly requests: number;
-	readonly calls: number;
-	readonly failedCalls: number;
+	/**
+	 * What the collector logged; undefined when a session that worked within
+	 * the window has no such log, so a partial count never passes for all.
+	 */
+	readonly log:
+		| {
+				/** Requests the user sent. */
+				readonly requests: number;
+				readonly calls: number;
+				readonly failedCalls: number;
+		  }
+		| undefined;
 };
 
 /** A recently touched file, placed near its last touch. */
@@ -403,6 +410,25 @@ function secondsIn(
 		.reduce((sum, segment) => sum + segment.end - segment.start, 0);
 }
 
+// Worked within the window without a trace of turns or calls. The collector
+// leaves out empty lists, so one alone may just be empty; only both missing
+// from a session that ran means an older collector.
+function unlogged(
+	session: AgentSession,
+	now: number,
+	windowSeconds: number,
+): boolean {
+	const from = now - windowSeconds;
+	return (
+		session.turns === undefined &&
+		session.calls === undefined &&
+		mergeIntervals(sessionIntervals(session, now), from, now).some(
+			// A rest that began within the window ended a turn there.
+			(span) => span.state !== "finished" || span.start > from,
+		)
+	);
+}
+
 function ringRepo(repo: Repo): RingRepo {
 	return {
 		name: repo.name,
@@ -414,27 +440,11 @@ function ringRepo(repo: Repo): RingRepo {
 	};
 }
 
-// The session a reply came from; a request or a commit has none.
-function agentOf(
-	row: MainTaskRow,
-	message: TaskMessage,
-): AgentSession["provider"] | undefined {
-	if (message.kind !== "response") return undefined;
-	return row.sessions.find((session) =>
-		sessionMessages(session).some(
-			(own) =>
-				own.kind === message.kind &&
-				own.at === message.at &&
-				own.text === message.text,
-		),
-	)?.provider;
-}
-
 function detailMessages(row: MainTaskRow): readonly RingMessage[] {
 	return recentMessages(row, DETAIL_MESSAGES).map((message) => ({
 		...message,
 		text: message.kind === "response" ? plainReply(message.text) : message.text,
-		agent: agentOf(row, message),
+		agent: message.agent,
 	}));
 }
 
@@ -553,9 +563,13 @@ export function buildRing(
 		work: {
 			runningSeconds: secondsIn(segments, "running"),
 			waitingSeconds: secondsIn(segments, "waiting"),
-			requests: turns.filter((turn) => turn.kind === "prompt").length,
-			calls: calls.length,
-			failedCalls: calls.filter((call) => call.failed).length,
+			log: row.sessions.some((s) => unlogged(s, now, windowSeconds))
+				? undefined
+				: {
+						requests: turns.filter((turn) => turn.kind === "prompt").length,
+						calls: calls.length,
+						failedCalls: calls.filter((call) => call.failed).length,
+					},
 		},
 		progress: progressOf(row, details),
 		summary: summaryOf(row),
