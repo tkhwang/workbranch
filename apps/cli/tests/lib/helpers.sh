@@ -95,6 +95,31 @@ make_repo() {
   printf '%s' "$remote"
 }
 
+# Commits files with the given names (such as lockfiles) to a branch of a
+# make_repo remote. A new branch starts from master.
+commit_files_to_remote_branch() {
+  local repo_name branch_name seed_dir file_name
+  repo_name=$1
+  branch_name=$2
+  shift 2
+  seed_dir="$TMP_ROOT/seeds/$repo_name"
+  git -C "$seed_dir" checkout -q "$branch_name" 2>/dev/null || git -C "$seed_dir" checkout -q -b "$branch_name" master
+  for file_name in "$@"; do
+    printf '%s\n' "$file_name" > "$seed_dir/$file_name"
+    git -C "$seed_dir" add "$file_name"
+  done
+  git -C "$seed_dir" commit -m "add $*" >/dev/null
+  git -C "$seed_dir" push -q "$TMP_ROOT/remotes/$repo_name.git" "$branch_name" >/dev/null 2>&1
+  git -C "$seed_dir" checkout -q master
+}
+
+commit_files_to_remote_master() {
+  local repo_name
+  repo_name=$1
+  shift
+  commit_files_to_remote_branch "$repo_name" master "$@"
+}
+
 commit_to_remote_master() {
   name=$1
   msg=$2

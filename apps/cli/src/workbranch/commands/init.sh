@@ -66,7 +66,8 @@ AFTER
     validate_nonempty_no_space "git-url" "$repo_url"
     repo_branch=$(prompt_with_default "Base repo branch" "$repo_branch_default")
     add_repo_config "$repo_name" "$repo_url" "$repo_branch"
-    configure_repo_setup_prompt "$repo_name"
+    # When cloning, setup is asked after the clone so lockfiles can pick its default.
+    [ "$clone_after" = "yes" ] || configure_repo_setup_prompt "$repo_name"
     repo_branch_default=$repo_branch
     answer=$(prompt_read "[*] Add another repo? [y/N]: ") || answer=""
     case "$answer" in
@@ -140,11 +141,32 @@ AFTER
         info "Registered with companion: $PROJECT_ROOT"
       fi
     fi
+    prompt_repo_setup_after_init
     prompt_add_first_task_after_init || return 1
     prompt_tool_config_after_init
   else
     success "Config written: $CONFIG_FILE"
   fi
+}
+
+# Runs before the first-task prompt because `workbranch add` runs these setups.
+# EOF skips only the remaining setup questions and keeps the cloned project with
+# the answers given so far. The later prompts still follow, as they do after EOF
+# at the first-task prompt: Ctrl-D in a terminal ends only that one read.
+prompt_repo_setup_after_init() {
+  local setup_i setup_name setup_status
+  printf '\n' >&2
+  section "Repo setup"
+  setup_i=0
+  while [ "$setup_i" -lt ${#REPO_NAMES[@]} ]; do
+    [ "$setup_i" -eq 0 ] || printf '\n' >&2
+    setup_name=$(repo_name_at "$setup_i")
+    configure_repo_setup_prompt "$setup_name" "$(base_repo_path "$setup_name")" yes
+    setup_status=$?
+    [ "$setup_status" -ne 2 ] || break
+    setup_i=$((setup_i + 1))
+  done
+  write_config "$CONFIG_FILE"
 }
 
 prompt_add_first_task_after_init() {

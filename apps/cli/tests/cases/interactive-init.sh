@@ -13,14 +13,14 @@ _base
 frontend
 $frontend_remote
 master
-
 Y
 backend
 $backend_remote
 
-
 n
 Y
+
+
 n
 2
 2
@@ -46,10 +46,15 @@ INPUT
   assert_contains "$out" "[*] Base repo branch [main]:"
   assert_contains "$out" "[*] Base repo branch [master]:"
   assert_contains "$out" "[*] Repo setup command for frontend:"
-  assert_contains "$out" "1) pnpm install (typical example)"
-  assert_contains "$out" "2) Clear (no setup command)"
-  assert_contains "$out" "[*] Choose repo setup for frontend [1]:"
-  assert_contains "$out" "[*] Choose repo setup for backend [1]:"
+  assert_contains "$out" "1) [typescript] pnpm install"
+  assert_contains "$out" "2) [python] uv sync"
+  assert_contains "$out" "3) no setup command"
+  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_not_contains "$out" "Detected"
+  case "$out" in
+    *"Choose repo setup"*"[*] Summary"*) fail "expected repo setup prompts after cloning, not before the summary; got: $out" ;;
+  esac
   assert_not_contains "$out" "[*] Task branch defaults:"
   assert_not_contains "$out" "[base repo] main        -> task1 -> [task repo] feature/task1"
   assert_not_contains "$out" "[base repo] feature/XXX -> task1 -> [task repo] feature/XXX-task1"
@@ -78,8 +83,8 @@ INPUT
   assert_not_contains "$out" "Preferred language"
   assert_not_contains "$out" "Generated task guidance"
   case "$out" in
-    *"[+] Initialized"*"[*] Add your first task now? [Y/n]:"*"[*] IDE command:"*"[*] Terminal command:"*) ;;
-    *) fail "expected init order: base clone, add first task prompt, then tool config; got: $out" ;;
+    *"[+] Initialized"*"[*] Choose repo setup for frontend"*"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*"[*] IDE command:"*"[*] Terminal command:"*) ;;
+    *) fail "expected init order: base clone, repo setup, add first task prompt, then tool config; got: $out" ;;
   esac
   assert_not_contains "$out" "[*] Task setup command"
   assert_not_contains "$out" "[*] Task setup:"
@@ -94,6 +99,7 @@ INPUT
   assert_not_contains "$(cat "$project/.workbranch.config")" "PREFERRED_LANGUAGE"
   assert_contains "$(cat "$project/.workbranch.config")" "REPO frontend $frontend_remote master"
   assert_contains "$(cat "$project/.workbranch.config")" "REPO backend $backend_remote master"
+  assert_not_contains "$(cat "$project/.workbranch.config")" "REPO_SETUP"
   assert_dir "$project/_base/frontend/.git"
   assert_dir "$project/_base/backend/.git"
 }
@@ -111,14 +117,14 @@ _base
 frontend
 $frontend_remote
 master
-2
 Y
 backend
 $backend_remote
 
-2
 n
 Y
+3
+3
 
 feat
 login
@@ -149,6 +155,138 @@ INPUT
   assert_branch "$project/feat-login/backend" "feat/login"
 }
 
+test_interactive_init_repo_setup_defaults_to_detected_lockfile() {
+  TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
+  mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
+  web_remote=$(make_repo web)
+  api_remote=$(make_repo api)
+  full_remote=$(make_repo full)
+  docs_remote=$(make_repo docs)
+  commit_files_to_remote_master web pnpm-lock.yaml
+  commit_files_to_remote_master api uv.lock
+  commit_files_to_remote_master full pnpm-lock.yaml uv.lock
+  input=$(cat <<INPUT
+
+.
+fullstack
+_base
+web
+$web_remote
+master
+Y
+api
+$api_remote
+
+Y
+full
+$full_remote
+
+Y
+docs
+$docs_remote
+
+n
+Y
+
+
+
+
+n
+INPUT
+)
+  out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
+  assert_contains "$out" "[*] Detected pnpm-lock.yaml in web"
+  assert_contains "$out" "[*] Choose repo setup for web [1]:"
+  assert_contains "$out" "[*] Detected uv.lock in api"
+  assert_contains "$out" "[*] Choose repo setup for api [2]:"
+  assert_contains "$out" "[*] Detected pnpm-lock.yaml and uv.lock in full"
+  assert_contains "$out" "[*] Choose repo setup for full [pnpm install && uv sync]:"
+  assert_contains "$out" "[*] Choose repo setup for docs [3]:"
+  assert_not_contains "$out" " in docs"
+  config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
+  assert_contains "$config" "REPO_SETUP web pnpm install"
+  assert_contains "$config" "REPO_SETUP api uv sync"
+  assert_contains "$config" "REPO_SETUP full pnpm install && uv sync"
+  assert_not_contains "$config" "REPO_SETUP docs"
+}
+
+test_interactive_init_repo_setup_choice_overrides_detected_default() {
+  TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
+  mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
+  web_remote=$(make_repo web)
+  api_remote=$(make_repo api)
+  docs_remote=$(make_repo docs)
+  commit_files_to_remote_master api uv.lock
+  input=$(cat <<INPUT
+
+.
+fullstack
+_base
+web
+$web_remote
+master
+Y
+api
+$api_remote
+
+Y
+docs
+$docs_remote
+
+n
+Y
+1
+3
+2
+n
+INPUT
+)
+  out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
+  assert_contains "$out" "[*] Choose repo setup for api [2]:"
+  config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
+  assert_contains "$config" "REPO_SETUP web pnpm install"
+  assert_not_contains "$config" "REPO_SETUP api"
+  assert_contains "$config" "REPO_SETUP docs uv sync"
+}
+
+test_interactive_init_repo_setup_eof_keeps_cloned_project() {
+  TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
+  mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
+  frontend_remote=$(make_repo frontend)
+  backend_remote=$(make_repo backend)
+  input=$(cat <<INPUT
+
+.
+fullstack
+_base
+frontend
+$frontend_remote
+master
+Y
+backend
+$backend_remote
+
+n
+Y
+1
+INPUT
+)
+  out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
+  project="$TMP_ROOT/work/fullstack"
+  assert_contains "$out" "[+] Initialized"
+  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_not_contains "$out" "input aborted"
+  case "$out" in
+    *"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*) ;;
+    *) fail "expected the first-task prompt to follow setup EOF; got: $out" ;;
+  esac
+  assert_dir "$project/_base/frontend/.git"
+  assert_dir "$project/_base/backend/.git"
+  config=$(cat "$project/.workbranch.config")
+  assert_contains "$config" "REPO_SETUP frontend pnpm install"
+  assert_not_contains "$config" "REPO_SETUP backend"
+}
+
 test_interactive_init_persists_ide_when_terminal_prompt_eofs() {
   TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
   mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
@@ -161,9 +299,9 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 Y
+
 n
 2
 INPUT
@@ -191,9 +329,9 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 Y
+
 n
 
 
@@ -220,9 +358,9 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 Y
+
 n
 
 
@@ -248,7 +386,6 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 n
 INPUT
@@ -274,9 +411,9 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 Y
+
 n
 
 
@@ -302,9 +439,9 @@ _base
 frontend
 $frontend_remote
 feature/cpq
-
 n
 Y
+
 n
 
 
@@ -380,9 +517,9 @@ _base
 frontend
 $frontend_remote
 master
-
 n
 Y
+
 n
 INPUT
 )

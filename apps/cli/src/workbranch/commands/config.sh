@@ -256,8 +256,62 @@ configure_tool_prompts_if_macos() {
   fi
 }
 
+# Locals keep the caller's repo `name` intact; print_tool_preset would clobber it.
+print_repo_setup_preset() {
+  local preset_number preset_stack preset_command
+  preset_number=$1
+  preset_stack=$2
+  preset_command=$3
+  if color_stderr_enabled; then
+    printf '    %s) %s[%s]%s %s\n' "$preset_number" "$WB_ERR_CYAN" "$preset_stack" "$WB_ERR_RESET" "$preset_command" >&2
+  else
+    printf '    %s) [%s] %s\n' "$preset_number" "$preset_stack" "$preset_command" >&2
+  fi
+}
+
+# True when <file> is at the root of <branch> in <repo-dir>, preferring the
+# origin copy that a base branch change checks out. It reads Git rather than the
+# working tree: `workbranch config` asks before `_base/<repo>` moves to a changed
+# base branch, and task worktrees start from commits, not uncommitted files.
+base_branch_has_file() {
+  local repo_dir branch_name file_name
+  repo_dir=$1
+  branch_name=$2
+  file_name=$3
+  git -C "$repo_dir" cat-file -e "refs/remotes/origin/$branch_name:$file_name" 2>/dev/null ||
+    git -C "$repo_dir" cat-file -e "refs/heads/$branch_name:$file_name" 2>/dev/null
+}
+
+# Sets DETECTED_SETUP_CHOICE, the default answer for the repo setup prompt, from
+# the lockfiles on a repo's base branch, and DETECTED_SETUP_LOCKFILES to the
+# files found. Without a known lockfile the default is 3 (no setup command), so
+# a stack is never guessed.
+detect_repo_setup_default() {
+  local detect_dir detect_branch has_pnpm has_uv
+  detect_dir=$1
+  detect_branch=$2
+  has_pnpm=no
+  has_uv=no
+  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ]; then
+    if base_branch_has_file "$detect_dir" "$detect_branch" pnpm-lock.yaml; then has_pnpm=yes; fi
+    if base_branch_has_file "$detect_dir" "$detect_branch" uv.lock; then has_uv=yes; fi
+  fi
+  case "$has_pnpm:$has_uv" in
+    yes:no) DETECTED_SETUP_CHOICE=1; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml" ;;
+    no:yes) DETECTED_SETUP_CHOICE=2; DETECTED_SETUP_LOCKFILES="uv.lock" ;;
+    yes:yes) DETECTED_SETUP_CHOICE="pnpm install && uv sync"; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml and uv.lock" ;;
+    *) DETECTED_SETUP_CHOICE=3; DETECTED_SETUP_LOCKFILES="" ;;
+  esac
+}
+
+# configure_repo_setup_prompt <repo> [repo-dir] [allow-eof]
+# repo-dir is the cloned repo whose configured base branch, already updated by
+# the caller when it changed, picks the default from its lockfiles; with
+# allow-eof set to yes, EOF returns 2 instead of aborting.
 configure_repo_setup_prompt() {
   name=$1
+  setup_repo_dir=${2:-}
+  setup_allow_eof=${3:-no}
   idx=$(repo_index_by_name "$name") || die "unknown repo: $name"
   current=$(repo_setup_at "$idx")
   if [ -n "$current" ]; then
@@ -268,14 +322,22 @@ configure_repo_setup_prompt() {
       *) set_repo_setup "$name" "$value" ;;
     esac
   else
+    detect_repo_setup_default "$setup_repo_dir" "$(repo_base_branch_at "$idx")"
     info "Repo setup command for $name:"
-    printf '    1) pnpm install (typical example)\n' >&2
-    printf '    2) Clear (no setup command)\n' >&2
+    print_repo_setup_preset 1 typescript "pnpm install"
+    print_repo_setup_preset 2 python "uv sync"
+    printf '    3) no setup command\n' >&2
     printf '    or type a custom command\n' >&2
-    value=$(prompt_read "[*] Choose repo setup for $name [1]: ") || die "input aborted"
+    [ -z "$DETECTED_SETUP_LOCKFILES" ] || info "Detected $DETECTED_SETUP_LOCKFILES in $name"
+    if ! value=$(prompt_read "[*] Choose repo setup for $name [$DETECTED_SETUP_CHOICE]: "); then
+      [ "$setup_allow_eof" = "yes" ] && return 2
+      die "input aborted"
+    fi
+    [ -n "$value" ] || value=$DETECTED_SETUP_CHOICE
     case "$value" in
-      ""|1) set_repo_setup "$name" "pnpm install" ;;
-      2|--clear) clear_repo_setup "$name" ;;
+      1) set_repo_setup "$name" "pnpm install" ;;
+      2) set_repo_setup "$name" "uv sync" ;;
+      3|--clear) clear_repo_setup "$name" ;;
       *) set_repo_setup "$name" "$value" ;;
     esac
   fi
@@ -367,7 +429,7 @@ configure_existing_project() {
       record_config_branch_change "$name" "$current_branch" "$branch"
     fi
     update_repo_base_branch "$name" "$branch"
-    configure_repo_setup_prompt "$name"
+    configure_repo_setup_prompt "$name" "$base_path"
     printf '\n'
     i=$((i + 1))
   done
