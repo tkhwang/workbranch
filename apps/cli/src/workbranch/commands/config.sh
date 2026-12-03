@@ -269,18 +269,32 @@ print_repo_setup_preset() {
   fi
 }
 
+# True when <file> is at the root of <branch> in <repo-dir>, preferring the
+# origin copy that a base branch change checks out. It reads Git rather than the
+# working tree: `workbranch config` asks before `_base/<repo>` moves to a changed
+# base branch, and task worktrees start from commits, not uncommitted files.
+base_branch_has_file() {
+  local repo_dir branch_name file_name
+  repo_dir=$1
+  branch_name=$2
+  file_name=$3
+  git -C "$repo_dir" cat-file -e "refs/remotes/origin/$branch_name:$file_name" 2>/dev/null ||
+    git -C "$repo_dir" cat-file -e "refs/heads/$branch_name:$file_name" 2>/dev/null
+}
+
 # Sets DETECTED_SETUP_CHOICE, the default answer for the repo setup prompt, from
-# the lockfiles in a repo root, and DETECTED_SETUP_LOCKFILES to the files found.
-# Without a known lockfile the default is 3 (no setup command), so a stack is
-# never guessed.
+# the lockfiles on a repo's base branch, and DETECTED_SETUP_LOCKFILES to the
+# files found. Without a known lockfile the default is 3 (no setup command), so
+# a stack is never guessed.
 detect_repo_setup_default() {
-  local detect_dir has_pnpm has_uv
+  local detect_dir detect_branch has_pnpm has_uv
   detect_dir=$1
+  detect_branch=$2
   has_pnpm=no
   has_uv=no
-  if [ -n "$detect_dir" ]; then
-    [ ! -f "$detect_dir/pnpm-lock.yaml" ] || has_pnpm=yes
-    [ ! -f "$detect_dir/uv.lock" ] || has_uv=yes
+  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ]; then
+    if base_branch_has_file "$detect_dir" "$detect_branch" pnpm-lock.yaml; then has_pnpm=yes; fi
+    if base_branch_has_file "$detect_dir" "$detect_branch" uv.lock; then has_uv=yes; fi
   fi
   case "$has_pnpm:$has_uv" in
     yes:no) DETECTED_SETUP_CHOICE=1; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml" ;;
@@ -291,8 +305,9 @@ detect_repo_setup_default() {
 }
 
 # configure_repo_setup_prompt <repo> [repo-dir] [allow-eof]
-# repo-dir is the cloned repo whose lockfiles pick the default; with allow-eof
-# set to yes, EOF returns 2 instead of aborting.
+# repo-dir is the cloned repo whose configured base branch, already updated by
+# the caller when it changed, picks the default from its lockfiles; with
+# allow-eof set to yes, EOF returns 2 instead of aborting.
 configure_repo_setup_prompt() {
   name=$1
   setup_repo_dir=${2:-}
@@ -307,7 +322,7 @@ configure_repo_setup_prompt() {
       *) set_repo_setup "$name" "$value" ;;
     esac
   else
-    detect_repo_setup_default "$setup_repo_dir"
+    detect_repo_setup_default "$setup_repo_dir" "$(repo_base_branch_at "$idx")"
     info "Repo setup command for $name:"
     print_repo_setup_preset 1 typescript "pnpm install"
     print_repo_setup_preset 2 python "uv sync"

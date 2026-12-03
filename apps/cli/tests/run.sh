@@ -338,6 +338,7 @@ main() {
   run_test test_config_ide_clear_choice_follows_custom_command
   run_test test_config_tool_preset_names_are_colored
   run_test test_config_repo_setup_defaults_to_detected_lockfile
+  run_test test_config_repo_setup_detects_lockfile_on_changed_base_branch
   run_test test_config_repo_setup_preset_stacks_are_colored
   run_test test_config_terminal_can_clear_without_removing_ide
   run_test test_config_tool_targets_are_macos_only

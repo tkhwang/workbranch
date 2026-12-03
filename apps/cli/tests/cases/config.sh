@@ -130,6 +130,21 @@ test_config_repo_setup_defaults_to_detected_lockfile() {
   assert_not_contains "$config" "REPO_SETUP backend"
 }
 
+test_config_repo_setup_detects_lockfile_on_changed_base_branch() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  commit_files_to_remote_branch frontend feature/py uv.lock
+  commit_files_to_remote_master frontend pnpm-lock.yaml
+  run_expect_success "$WORKBRANCH" init >/dev/null
+
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "feature/py" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
+  assert_contains "$out" "[*] Detected uv.lock in frontend"
+  assert_contains "$out" "[*] Choose repo setup for frontend [2]:"
+  assert_contains "$(cat "$project/.workbranch.config")" "REPO_SETUP frontend uv sync"
+  assert_branch "$project/_base/frontend" "feature/py"
+}
+
 test_config_repo_setup_preset_stacks_are_colored() {
   new_fixture
   project="$FIXTURE_PROJECT"

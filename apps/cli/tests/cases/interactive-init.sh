@@ -276,6 +276,10 @@ INPUT
   assert_contains "$out" "[+] Initialized"
   assert_contains "$out" "[*] Choose repo setup for backend [3]:"
   assert_not_contains "$out" "input aborted"
+  case "$out" in
+    *"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*) ;;
+    *) fail "expected the first-task prompt to follow setup EOF; got: $out" ;;
+  esac
   assert_dir "$project/_base/frontend/.git"
   assert_dir "$project/_base/backend/.git"
   config=$(cat "$project/.workbranch.config")

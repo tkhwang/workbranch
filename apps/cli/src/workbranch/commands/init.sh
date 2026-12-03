@@ -150,7 +150,9 @@ AFTER
 }
 
 # Runs before the first-task prompt because `workbranch add` runs these setups.
-# EOF stops asking and keeps the cloned project with the answers given so far.
+# EOF skips only the remaining setup questions and keeps the cloned project with
+# the answers given so far. The later prompts still follow, as they do after EOF
+# at the first-task prompt: Ctrl-D in a terminal ends only that one read.
 prompt_repo_setup_after_init() {
   local setup_i setup_name setup_status
   printf '\n' >&2
