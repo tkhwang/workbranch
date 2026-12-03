@@ -114,6 +114,33 @@ test_config_tool_preset_names_are_colored() {
   assert_contains "$out" $'4) \033[0;36mGhostty\033[0m (open -a Ghostty)'
   }
 
+test_config_repo_setup_defaults_to_detected_lockfile() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  commit_files_to_remote_master frontend uv.lock
+  run_expect_success "$WORKBRANCH" init >/dev/null
+
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
+  assert_contains "$out" "[*] Detected uv.lock in frontend"
+  assert_contains "$out" "[*] Choose repo setup for frontend [2]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  config=$(cat "$project/.workbranch.config")
+  assert_contains "$config" "REPO_SETUP frontend uv sync"
+  assert_not_contains "$config" "REPO_SETUP backend"
+}
+
+test_config_repo_setup_preset_stacks_are_colored() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" | env -u NO_COLOR WORKBRANCH_COLOR=always WORKBRANCH_TEST_PLATFORM=linux "$WORKBRANCH" config 2>&1)
+  assert_contains "$out" $'1) \033[0;36m[typescript]\033[0m pnpm install'
+  assert_contains "$out" $'2) \033[0;36m[python]\033[0m uv sync'
+  assert_contains "$out" "3) no setup command"
+}
+
 test_config_terminal_can_clear_without_removing_ide() {
   new_fixture
   project="$FIXTURE_PROJECT"
@@ -463,12 +490,13 @@ test_config_preserves_task_setup_while_prompting_repo_setup() {
   assert_contains "$out" "[*] Terminal command:"
   assert_contains "$out" "[*] Choose terminal [keep]:"
   assert_contains "$out" "[*] Base repo branch for frontend [master]:"
-  assert_contains "$out" "[*] Choose repo setup for frontend [1]:"
+  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
   assert_contains "$out" "[*] Base repo branch for backend [master]:"
-  assert_contains "$out" "[*] Choose repo setup for backend [1]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
   assert_not_contains "$out" "Task setup command"
-  assert_contains "$out" "1) pnpm install (typical example)"
-  assert_contains "$out" "2) Clear (no setup command)"
+  assert_contains "$out" "1) [typescript] pnpm install"
+  assert_contains "$out" "2) [python] uv sync"
+  assert_contains "$out" "3) no setup command"
   case "$out" in
     *"Choose repo setup for frontend"*"Base repo branch for backend"*"Choose repo setup for backend"*"[+] Config updated:"*) ;;
     *) fail "expected repo setup prompts to interleave with base branch prompts; got: $out" ;;

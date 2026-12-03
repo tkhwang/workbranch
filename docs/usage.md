@@ -162,6 +162,15 @@ workbranch path login --repo frontend
 
 `workbranch config` can store a setup command per repo. When you run `workbranch add <task>`, each setup command runs inside `<task>/<repo>`.
 
+When `workbranch init` or `workbranch config` asks about a repo that has no setup command yet, it offers two presets labeled by stack, `[typescript] pnpm install` and `[python] uv sync` for Python projects managed by [uv](https://docs.astral.sh/uv/), and picks the default from the lockfiles in the repo's root:
+
+- `pnpm-lock.yaml`: `pnpm install`
+- `uv.lock`: `uv sync`
+- both: `pnpm install && uv sync`
+- neither: no setup command
+
+`workbranch init` asks right after cloning, so it can look at those files. Because the command runs inside each task repo, every task gets its own `node_modules` or `.venv`. Type any other command to save it instead.
+
 See the [MVP spec](specs/0001-workbranch-mvp.md) for the config format and setup environment variables.
 
 ## Safety

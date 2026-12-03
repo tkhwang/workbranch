@@ -106,7 +106,7 @@ Git operation internals are defined in [`docs/git-operations.md`](../git-operati
 
 Create or update config without cloning repos.
 
-If `.workbranch.config` or legacy `.tasktree.config` / `.monotree.config` already exists in the current project, load it, then prompt for the project name, main worktrees directory, IDE command, terminal command, each repo's base branch, and each repo-level setup command. Press Enter to keep the current value. Type `--clear` at a tool or repo setup prompt to remove that command.
+If `.workbranch.config` or legacy `.tasktree.config` / `.monotree.config` already exists in the current project, load it, then prompt for the project name, main worktrees directory, IDE command, terminal command, each repo's base branch, and each repo-level setup command. Press Enter to keep the current value. Type `--clear` at a tool or repo setup prompt to remove that command. For a repo without a setup command, the setup prompt takes its default from the lockfiles in `_base/<repo>`, as described under `workbranch init`.
 
 Changing a repo base branch in the full `workbranch config` flow updates config and, for existing `_base/<repo>` worktrees, fetches `origin`, checks out the selected base branch, and pulls it with `--ff-only`. `workbranch config` does not clone, move, or rename existing worktrees. Existing `BRANCH_PREFIX` values are preserved silently; it is no longer an interactive setting. Changing `MAIN_WORKTREES_DIR` is allowed only before base worktrees exist. Once matching base worktrees exist, `workbranch config` rejects that change.
 
@@ -128,7 +128,7 @@ If no config exists, run interactive config setup:
 2. Ask for project name, default `fullstack`.
 3. Ask for main worktrees directory, default `_base`.
 4. Explain that new tasks are created with `workbranch add`, which asks for task type and detail name, derives folder `type-detail`, then suggests each repo's task branch from that repo's configured base branch.
-5. Ask for one or more repos: name, Git URL, base branch for this repo, and optional repo-level setup command.
+5. Ask for one or more repos: name, Git URL and base branch for this repo. For config-only setup, also ask for an optional repo-level setup command here; no repo is cloned yet, so its default is `3) no setup command`. `workbranch init` asks for setup commands after cloning instead.
 6. For config-only setup, ask for optional IDE and terminal commands from presets or custom input.
 7. Write `.workbranch.config` with `BRANCH_PREFIX feature` retained as a compatibility default.
 
@@ -137,7 +137,7 @@ If no config exists, run interactive config setup:
 Initialize main worktrees from config.
 
 - If `.workbranch.config` exists in the current directory, read it and clone each repo into `_base/<repo>` on its base repo branch. Legacy `.tasktree.config` / `.monotree.config` are also accepted by `workbranch init` and can be rewritten with `workbranch config`.
-- If `.workbranch.config` does not exist, run interactive setup, then clone repos. After successful cloning from this interactive setup, ask whether to add the first task. Accepting enters the same task creation flow as `workbranch add`; EOF or a declined answer leaves the initialized project without creating a task. After the first-task prompt or task creation finishes, ask for optional IDE and terminal commands from presets or custom input and rewrite `.workbranch.config` with those settings.
+- If `.workbranch.config` does not exist, run interactive setup, then clone repos. After successful cloning from this interactive setup, ask for each repo's setup command and rewrite `.workbranch.config`. The setup prompt labels each preset with its stack, `1) [typescript] pnpm install`, `2) [python] uv sync` and `3) no setup command`, saves any other input as a custom command, and takes its default from the lockfiles in `_base/<repo>`: `pnpm-lock.yaml` selects `1`, `uv.lock` selects `2`, both select `pnpm install && uv sync`, and neither selects `3`. EOF at a setup prompt stops asking and keeps the project and the answers given so far. Then ask whether to add the first task. Accepting enters the same task creation flow as `workbranch add`; EOF or a declined answer leaves the initialized project without creating a task. After the first-task prompt or task creation finishes, ask for optional IDE and terminal commands from presets or custom input and rewrite `.workbranch.config` with those settings.
 - If cloning fails, remove paths created by the failed command.
 
 ### `workbranch path <task>`

@@ -162,6 +162,15 @@ workbranch path login --repo frontend
 
 `workbranch config`는 repo별 setup command를 저장할 수 있습니다. `workbranch add <task>`를 실행하면 각 setup command가 `<task>/<repo>` 안에서 실행됩니다.
 
+`workbranch init`이나 `workbranch config`가 아직 setup command가 없는 repo를 물을 때는 stack이 표시된 preset 두 개를 보여 줍니다. `[typescript] pnpm install`과 [uv](https://docs.astral.sh/uv/)로 관리하는 Python 프로젝트용 `[python] uv sync`입니다. 기본값은 repo 최상위의 lockfile을 보고 정합니다.
+
+- `pnpm-lock.yaml`: `pnpm install`
+- `uv.lock`: `uv sync`
+- 둘 다: `pnpm install && uv sync`
+- 둘 다 없음: setup command 없음
+
+`workbranch init`은 이 파일을 볼 수 있도록 clone 직후에 묻습니다. command가 task repo 안에서 실행되므로 task마다 자기 `node_modules`나 `.venv`를 갖습니다. 다른 command를 입력하면 그 command가 저장됩니다.
+
 config format과 setup 환경변수는 [MVP spec](specs/0001-workbranch-mvp.md)을 참고하세요.
 
 ## Safety

@@ -95,6 +95,20 @@ make_repo() {
   printf '%s' "$remote"
 }
 
+# Commits files with the given names (such as lockfiles) to a make_repo remote's master.
+commit_files_to_remote_master() {
+  local repo_name seed_dir file_name
+  repo_name=$1
+  shift
+  seed_dir="$TMP_ROOT/seeds/$repo_name"
+  for file_name in "$@"; do
+    printf '%s\n' "$file_name" > "$seed_dir/$file_name"
+    git -C "$seed_dir" add "$file_name"
+  done
+  git -C "$seed_dir" commit -m "add $*" >/dev/null
+  git -C "$seed_dir" push -q "$TMP_ROOT/remotes/$repo_name.git" master >/dev/null 2>&1
+}
+
 commit_to_remote_master() {
   name=$1
   msg=$2
