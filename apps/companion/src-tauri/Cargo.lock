@@ -4728,7 +4728,7 @@ dependencies = [
 
 [[package]]
 name = "workbranch-companion"
-version = "2.44.0"
+version = "2.45.0"
 dependencies = [
  "block2",
  "libc",
