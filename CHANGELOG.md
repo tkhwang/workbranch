@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.45.0](https://github.com/tkhwang/workbranch/compare/v2.44.0...v2.45.0) (2026-12-04)
+
+
+### Features
+
+* **companion:** dashboard 에 agent timeline 보기 더하기 ([16e3f8c](https://github.com/tkhwang/workbranch/commit/16e3f8cb5397d7e05c8f7e34040782f9fa104672))
+* **companion:** dashboard 에 agent timeline 보기 더하기 ([97717c8](https://github.com/tkhwang/workbranch/commit/97717c88fbf20ac7c7bcc1d098b2412fc1c11215))
+
 ## [2.44.0](https://github.com/tkhwang/workbranch/compare/v2.43.1...v2.44.0) (2026-12-03)
 
 
