@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.44.0](https://github.com/tkhwang/workbranch/compare/v2.43.1...v2.44.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** repo setup 기본값을 lockfile 로 정하고 python preset 더하기 ([1a16713](https://github.com/tkhwang/workbranch/commit/1a167138ccbdb4eae8835801f3751e5a8166365e))
+* **cli:** repo setup 기본값을 lockfile 로 정하고 python preset 더하기 ([01ca117](https://github.com/tkhwang/workbranch/commit/01ca117121886da94028114898101f83f02c2da4))
+
+
+### Bug Fixes
+
+* **cli:** PR [#286](https://github.com/tkhwang/workbranch/issues/286) 리뷰 지적 반영 ([c63d2fd](https://github.com/tkhwang/workbranch/commit/c63d2fd542cb7b38e83b6f22cbf57b26faaf4542))
+
 ## [2.43.1](https://github.com/tkhwang/workbranch/compare/v2.43.0...v2.43.1) (2026-11-28)
 
 
