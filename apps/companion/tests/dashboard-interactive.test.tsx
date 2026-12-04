@@ -30,7 +30,11 @@ import {
 	buildDashboardModel,
 	type DashboardModel,
 } from "../src/application/dashboard";
-import { type DashboardView, OVERVIEW } from "../src/application/dashboardNav";
+import {
+	type DashboardView,
+	OVERVIEW,
+	TIMELINES,
+} from "../src/application/dashboardNav";
 import type { AgentSession } from "../src/domain/model";
 import { closeDashboard } from "../src/infrastructure/tauriClient";
 import { AgentHeader, type AgentHeaderProps } from "../src/ui/AgentHeader";
@@ -167,7 +171,7 @@ describe("interactive dashboard", () => {
 		expect(html).toContain("data-interactive");
 		expect(html).toContain('aria-label="대시보드 닫기"');
 		expect(html).toContain(
-			"<kbd>f</kbd> 전체 · <kbd>Enter</kbd> <kbd>Esc</kbd> 닫기",
+			"<kbd>f</kbd> 전체 · <kbd>t</kbd> 타임라인 · <kbd>Enter</kbd> <kbd>Esc</kbd> 닫기",
 		);
 		expect(html).not.toContain("화면 잠김");
 		expect(html).not.toContain("<kbd>1</kbd>");
@@ -259,32 +263,151 @@ describe("task detail", () => {
 		}),
 	];
 
-	function sessionsIn(html: string): readonly string[] {
-		return [...html.matchAll(/<li class="detail-session".*?<\/li>/g)].map(
+	// Each agent line's state under the timeline, its tags as "|".
+	function statesIn(html: string): readonly string[] {
+		return [...html.matchAll(/<li class="detail-state".*?<\/li>/g)].map(
 			([item]) => item.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, "|"),
 		);
 	}
 
-	it("shows the task's ring, number and each session apart", () => {
+	it("shows the task's ring and number beside a timeline instead of a session list (R1)", () => {
 		const html = interactive(modelOf(two), open("t1"));
 		expect(html.match(/<article/g)).toHaveLength(1);
 		expect(html).toContain('data-size="large"');
 		expect(numbers(html)).toEqual([["1", "t1"]]);
-		const [lead, helper] = sessionsIn(html);
+		expect(html).not.toContain("detail-session-list");
+		expect(html).toContain('class="tl"');
+		expect(html).toContain("30분 전");
+		const [lead, helper] = statesIn(html);
 		expect(lead).toMatch(/Claude.*내 응답 대기 · 권한 요청.*5m/);
-		expect(lead).not.toContain("subagent");
-		expect(helper).toMatch(/Codex.*subagent.*턴 종료.*1h 05m/);
-		expect(helper?.replace(/[|\s]+/g, " ")).toMatch(
-			/todos 2\/4 .*4 files .*\+530 −133 .*tests ✓ .*1 commit/,
+		// A subagent of a session the task does not show stands on its own line.
+		expect(helper).toMatch(/subagent 1.*턴 종료.*1h 05m/);
+	});
+
+	it("forks a subagent's line from its parent's, with its own tool rows", () => {
+		const html = interactive(
+			modelOf([
+				session("t1", { sessionId: "lead" }),
+				session("t1", {
+					sessionId: "lead",
+					agentId: "agent-1",
+					agentType: "Explore",
+					stateChangedAt: NOW_SECONDS - 300,
+					transitions: [{ state: "running", at: NOW_SECONDS - 300 }],
+					calls: [{ tool: "Grep", at: NOW_SECONDS - 200 }],
+				}),
+			]),
+			open("t1"),
 		);
+		expect(html).toContain("tl-forks");
+		expect(html).toMatch(/data-kind="agent" data-subagent="">.*?Explore/);
+		expect(html).toMatch(/data-kind="tool">.*?Search/);
+		expect(statesIn(html)[1]).toMatch(/Explore.*실행 중.*5m/);
+		// A screen reader hears each line's name, state and calls.
+		expect(html).toContain("<li>Explore · 실행 중 · Search 1</li>");
+		const overview = interactive(
+			modelOf([
+				session("t1", { sessionId: "lead" }),
+				session("t1", {
+					sessionId: "lead",
+					agentId: "agent-1",
+					agentType: "Explore",
+					stateChangedAt: NOW_SECONDS - 300,
+					transitions: [{ state: "running", at: NOW_SECONDS - 300 }],
+					calls: [{ tool: "Grep", at: NOW_SECONDS - 200 }],
+				}),
+			]),
+			TIMELINES,
+		);
+		expect(overview).toContain("<li>Explore · 실행 중 · Search 1</li>");
+		// …and how its calls went.
+		const failed = interactive(
+			modelOf([
+				session("t1", {
+					sessionId: "lead",
+					calls: [
+						{ tool: "Bash", at: NOW_SECONDS - 300, endedAt: NOW_SECONDS - 180 },
+						{
+							tool: "Bash",
+							at: NOW_SECONDS - 100,
+							endedAt: NOW_SECONDS - 60,
+							failed: true,
+						},
+					],
+				}),
+			]),
+			open("t1"),
+		);
+		expect(failed).toMatch(/<li>[^<]* · Bash 2 \(실패 1\)<\/li>/);
+	});
+
+	it("names subagents by kind and draws a call as long as it took, from a collector that says so (R9, R13)", () => {
+		const explore = (agentId: string, from: number) =>
+			session("t1", {
+				sessionId: "lead",
+				agentId,
+				agentType: "Explore",
+				stateChangedAt: NOW_SECONDS - from,
+				transitions: [{ state: "running", at: NOW_SECONDS - from }],
+				calls: [{ tool: "Read", at: NOW_SECONDS - from + 5 }],
+			});
+		const model = modelOf([
+			session("t1", {
+				sessionId: "lead",
+				calls: [
+					{
+						tool: "Bash",
+						at: NOW_SECONDS - 180,
+						endedAt: NOW_SECONDS - 40,
+					},
+				],
+			}),
+			explore("agent-1", 300),
+			explore("agent-2", 250),
+		]);
+		const detail = interactive(model, open("t1"));
+		expect(detail).toMatch(/tl-label">Explore 1</);
+		expect(detail).toMatch(/tl-label">Explore 2</);
+		// 140 seconds of the half hour's 1800.
+		expect(detail).toMatch(
+			/data-group="Bash" style="left:90%;width:7\.778%"><span class="tl-bar-text" data-side="\w+">2m20s ✓</,
+		);
+		const overview = interactive(model, TIMELINES);
+		expect(overview).toMatch(/tl-label">Explore 1</);
+	});
+
+	it("falls back to numbered subagents and the narrowest bar for an older collector (R9, R13)", () => {
+		const html = interactive(
+			modelOf([
+				session("t1", {
+					sessionId: "lead",
+					calls: [{ tool: "Bash", at: NOW_SECONDS - 180 }],
+				}),
+				session("t1", {
+					sessionId: "lead",
+					agentId: "agent-1",
+					stateChangedAt: NOW_SECONDS - 300,
+					transitions: [{ state: "running", at: NOW_SECONDS - 300 }],
+				}),
+			]),
+			open("t1"),
+		);
+		expect(html).toMatch(/tl-label">subagent 1</);
+		expect(html).toMatch(/data-group="Bash" style="left:90%;width:0\.4%"/);
+		expect(html).not.toContain("✓");
 	});
 
 	it("shows work text only with details on", () => {
-		const hidden = interactive(modelOf(two), open("t1"));
+		// The lead's work is under the ring; the timeline names no files.
+		const lead = session("t1", {
+			activity: "Edit store.rs",
+			calls: [{ tool: "Edit", files: ["store.rs"], at: NOW_SECONDS - 60 }],
+		});
+		const hidden = interactive(modelOf([lead]), open("t1"));
 		expect(hidden).not.toContain("store");
-		const shown = interactive(modelOf(two, true), open("t1"));
+		const shown = interactive(modelOf([lead], true), open("t1"));
 		expect(shown).toContain("▸ Edit store.rs");
-		expect(shown).toContain("▸ fix the store");
+		expect(shown).toMatch(/tl-bar-text" data-side="\w+">store\.rs</);
 	});
 
 	it("adds recent work, repos and the conversation, its words only with details on", () => {
@@ -332,7 +455,7 @@ describe("task detail", () => {
 		expect(shown).toMatch(
 			/chat-row" data-kind="response".*chat-avatar.*Claude.*chart fixed.*chat-row" data-kind="prompt".*fix the chart/,
 		);
-		expect(shown).toContain("detail-timeline-start");
+		expect(shown).toContain('data-group="Bash"');
 		// Listed once: the ring leaves its newest message to the conversation.
 		expect(shown.match(/chart fixed/g)).toHaveLength(1);
 	});
@@ -393,25 +516,47 @@ describe("task detail", () => {
 			open("t1"),
 		);
 		expect(html).toContain("확인되지 않음 · 마지막 실행 중");
-		expect(html).toMatch(/data-state="error".*오류로 끝남/);
+		expect(html).toMatch(
+			/class="detail-state" data-state="error".*?오류로 끝남/,
+		);
 	});
 
-	it("gives many sessions one line each and counts what does not fit", () => {
+	it("folds and merges subagents so the timeline never overflows (R17)", () => {
 		const many = (count: number) =>
 			interactive(
-				modelOf(
-					Array.from({ length: count }, (_, i) =>
-						session("t1", { sessionId: `s${i}` }),
+				modelOf([
+					session("t1", {
+						sessionId: "lead",
+						calls: ["Read", "Bash", "Edit"].map((tool, i) => ({
+							tool,
+							at: NOW_SECONDS - 600 + i * 60,
+						})),
+					}),
+					...Array.from({ length: count }, (_, i) =>
+						session("t1", {
+							sessionId: "lead",
+							agentId: `a${i}`,
+							stateChangedAt: NOW_SECONDS - 500 + i,
+							transitions: [{ state: "running", at: NOW_SECONDS - 500 + i }],
+							calls: ["Read", "Bash", "Grep"].map((tool, k) => ({
+								tool,
+								at: NOW_SECONDS - 400 + i + k * 60,
+							})),
+						}),
 					),
-				),
+				]),
 				open("t1"),
 			);
-		expect(many(3)).not.toContain("data-dense");
-		expect(many(4)).toContain("data-dense");
-		expect(sessionsIn(many(12))).toHaveLength(12);
-		expect(many(12)).not.toContain("detail-sessions-more");
-		expect(sessionsIn(many(14))).toHaveLength(12);
-		expect(many(14)).toContain("+2 more");
+		const lines = (html: string) =>
+			html.match(/class="tl-line" data-kind=/g)?.length ?? 0;
+		expect(lines(many(1))).toBe(1 + 3 + 1 + 3);
+		for (const count of [5, 12, 20]) {
+			const html = many(count);
+			expect(lines(html)).toBeLessThanOrEqual(16);
+			// The main line keeps its tools.
+			expect(html).toMatch(/data-kind="agent">.*?Claude.*?data-kind="tool">/);
+		}
+		expect(many(20)).toMatch(/\+\d+ subagent/);
 	});
 
 	it("opens a task that has no ring of its own", () => {
@@ -430,6 +575,58 @@ describe("task detail", () => {
 			"<kbd>1</kbd>–<kbd>3</kbd> 다른 작업 · <kbd>f</kbd> 전체 · <kbd>Esc</kbd> 뒤로 · <kbd>Enter</kbd> 닫기",
 		);
 		expect(interactive(tasks(1), open("t1"))).not.toContain("다른 작업");
+	});
+});
+
+describe("the overview as timelines", () => {
+	const withTimeline = (view: DashboardView): DashboardView => ({
+		...view,
+		timeline: true,
+	});
+
+	it("shows the rings' tasks, in their order and with their numbers, as timelines (R3, R4)", () => {
+		const model = tasks(7, 4);
+		const rings = interactive(model);
+		const timelines = interactive(model, TIMELINES);
+		expect(timelines).toContain('class="timelines"');
+		expect(timelines).not.toContain('class="rings"');
+		expect(timelines).toContain('data-variant="compact"');
+		expect(numbers(timelines)).toEqual(numbers(rings));
+		expect(timelines).toContain("+5 more");
+	});
+
+	it("gives each task its title, state and what its ring's middle says (R3)", () => {
+		const html = interactive(
+			modelOf([
+				session("t1", {
+					state: "waiting",
+					reason: "permission",
+					stateChangedAt: NOW_SECONDS - 120,
+				}),
+			]),
+			TIMELINES,
+		);
+		expect(html).toMatch(/class="ring-name">t1</);
+		expect(html).toContain("내 응답 대기");
+		expect(html).toMatch(/class="timelines-middle">권한 요청</);
+	});
+
+	it("opens a task from the timelines like from the rings", () => {
+		const html = interactive(tasks(3), withTimeline(open("t2")));
+		expect(html).toContain('aria-label="t2 상세"');
+	});
+
+	it("keeps the dashboard over the lock screen on its rings (R5)", () => {
+		const html = render(undefined, tasks(3), TIMELINES);
+		expect(html).toContain('class="rings"');
+		expect(html).not.toContain('class="timelines"');
+	});
+
+	it("names t on the overview only, by what it turns to (R5)", () => {
+		expect(interactive(tasks(2))).toContain("<kbd>t</kbd> 타임라인");
+		expect(interactive(tasks(2), TIMELINES)).toContain("<kbd>t</kbd> 링");
+		for (const view of [open("t1"), all(0), withTimeline(open("t1"))])
+			expect(interactive(tasks(2), view)).not.toContain("<kbd>t</kbd>");
 	});
 });
 

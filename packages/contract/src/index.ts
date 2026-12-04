@@ -61,6 +61,8 @@ export type WorkbranchAgentSession = {
  readonly provider: "claude" | "codex" | "grok";
  readonly sessionId: string;
  readonly agentId: string;
+ /** A subagent's type (`Explore`, `general-purpose`, a custom agent's name); absent when the provider does not say or from older collectors. */
+ readonly agentType?: string;
  readonly turnId: string;
  readonly state: "running" | "waiting" | "finished" | "idle";
  readonly observation: "observed" | "uncertain" | "stale";
@@ -118,6 +120,8 @@ export type WorkbranchRuntimeCall = {
  readonly failed?: boolean;
  /** Epoch seconds the call started. */
  readonly at: number;
+ /** Epoch seconds the call's result came in; absent while it runs, when the provider sends no result, and from older collectors. */
+ readonly endedAt?: number;
 };
 export type WorkbranchRuntimeMessage = {
  readonly kind: "prompt" | "response";

@@ -6,6 +6,7 @@ import "./styles/themes.css";
 import "./styles/dashboard.css";
 import "./styles/dashboard-ring.css";
 import "./styles/dashboard-interactive.css";
+import "./styles/dashboard-timeline.css";
 
 const root = document.getElementById("root");
 

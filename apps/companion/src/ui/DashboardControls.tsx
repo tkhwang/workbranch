@@ -60,10 +60,13 @@ function Keys({ view, tasks }: Omit<DashboardControlsProps, "onClose">) {
 				<kbd>f</kbd> <kbd>Esc</kbd> 뒤로 · <kbd>Enter</kbd> 닫기
 			</>
 		);
+	// t trades rings and timelines, on the overview only.
 	return (
 		<>
 			{numbers}
-			<kbd>f</kbd> 전체 · <kbd>Enter</kbd> <kbd>Esc</kbd> 닫기
+			<kbd>f</kbd> 전체 · <kbd>t</kbd>{" "}
+			{view.timeline === true ? "링" : "타임라인"} · <kbd>Enter</kbd>{" "}
+			<kbd>Esc</kbd> 닫기
 		</>
 	);
 }

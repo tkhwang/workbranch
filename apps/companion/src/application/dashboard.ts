@@ -4,6 +4,7 @@
 // tasks are live and in which column, so the dashboard and the menu bar
 // always agree.
 import type { AgentSession, GlobalState } from "../domain/model";
+import { type AgentTimeline, buildAgentTimeline } from "./agentTimeline";
 import { type DashboardLayout, dashboardLayout } from "./dashboardLayout";
 import { buildRing, type RingModel } from "./ring";
 import { buildMainViewModel } from "./state";
@@ -11,17 +12,20 @@ import { buildMainViewModel } from "./state";
 export const DASHBOARD_COLUMNS = ["waiting", "running", "finished"] as const;
 export type DashboardColumnKey = (typeof DASHBOARD_COLUMNS)[number];
 
+/** A task as the dashboard shows it: its ring, and its agent timeline. */
+export type DashboardTask = RingModel & { readonly timeline: AgentTimeline };
+
 export type DashboardModel = {
 	readonly counts: Readonly<Record<DashboardColumnKey, number>>;
 	/** Tasks in any live column: the header's "활성 세션" total. */
 	readonly active: number;
 	/** Every task a live column holds, in the board's order. */
-	readonly tasks: readonly RingModel[];
-	readonly layout: DashboardLayout<RingModel>;
+	readonly tasks: readonly DashboardTask[];
+	readonly layout: DashboardLayout<DashboardTask>;
 };
 
 /**
- * `now` is epoch seconds. Rings carry file names, the current activity and
+ * `now` is epoch seconds. Rings and timelines carry file names, the current activity and
  * the newest message only with `showDetails` (Settings › Show work details).
  */
 export function buildDashboardModel(
@@ -37,7 +41,12 @@ export function buildDashboardModel(
 	}));
 	const [waiting, running, finished] = groups.map((group) => group.rows.length);
 	const tasks = groups.flatMap((group) =>
-		group.rows.map((row) => buildRing(row, group.state, now, showDetails)),
+		group.rows.map(
+			(row): DashboardTask => ({
+				...buildRing(row, group.state, now, showDetails),
+				timeline: buildAgentTimeline(row, now, showDetails),
+			}),
+		),
 	);
 	return {
 		counts: {

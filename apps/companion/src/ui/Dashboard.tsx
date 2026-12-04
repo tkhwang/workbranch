@@ -5,6 +5,7 @@
 import type {
 	DashboardColumnKey,
 	DashboardModel,
+	DashboardTask,
 } from "../application/dashboard";
 import type { DashboardLayout } from "../application/dashboardLayout";
 import {
@@ -19,6 +20,7 @@ import { DashboardAll } from "./DashboardAll";
 import { DashboardControls } from "./DashboardControls";
 import { DashboardDetail } from "./DashboardDetail";
 import { DashboardRing, formatElapsed, summaryLine } from "./DashboardRing";
+import { DashboardTimelines } from "./DashboardTimelines";
 import { SegmentClock } from "./SegmentClock";
 
 /** Header counts follow the work's flow: running, then waiting on me, then done. */
@@ -120,47 +122,55 @@ function More({
 	);
 }
 
+// The overview: the tasks as rings, or with `timeline` as agent timelines,
+// the same tasks either way.
 function Rings({
 	layout,
 	now,
 	numbers,
+	timeline,
 }: {
-	readonly layout: DashboardLayout<RingModel>;
+	readonly layout: DashboardLayout<DashboardTask>;
 	readonly now: number;
 	readonly numbers: TaskNumbers | undefined;
+	readonly timeline: boolean;
 }) {
 	if (layout.rings.length === 0)
 		return <p className="rings-empty">진행 중인 작업 없음</p>;
 	return (
 		<>
-			<section
-				aria-label="작업"
-				className="rings"
-				data-chat={
-					layout.mode === "large" &&
-					layout.rings.some((ring) => ring.message !== undefined)
-						? ""
-						: undefined
-				}
-				data-columns={layout.columns}
-				data-mode={layout.mode}
-			>
-				{layout.rings.map((ring) => (
-					<DashboardRing
-						key={ring.key}
-						now={now}
-						number={numbers?.get(ring.key)}
-						ring={ring}
-						size={layout.mode === "large" ? "large" : "compact"}
-					/>
-				))}
-			</section>
+			{timeline ? (
+				<DashboardTimelines now={now} numbers={numbers} tasks={layout.rings} />
+			) : (
+				<section
+					aria-label="작업"
+					className="rings"
+					data-chat={
+						layout.mode === "large" &&
+						layout.rings.some((ring) => ring.message !== undefined)
+							? ""
+							: undefined
+					}
+					data-columns={layout.columns}
+					data-mode={layout.mode}
+				>
+					{layout.rings.map((ring) => (
+						<DashboardRing
+							key={ring.key}
+							now={now}
+							number={numbers?.get(ring.key)}
+							ring={ring}
+							size={layout.mode === "large" ? "large" : "compact"}
+						/>
+					))}
+				</section>
+			)}
 			<More now={now} numbers={numbers} tasks={layout.overflow} />
 		</>
 	);
 }
 
-// The screen under the header: one task, every task, or else the rings.
+// The screen under the header: one task, every task, or else the overview.
 function Body({
 	model,
 	now,
@@ -186,7 +196,12 @@ function Body({
 			? model.tasks.find((candidate) => candidate.key === view.key)
 			: undefined;
 	return task === undefined ? (
-		<Rings layout={model.layout} now={now} numbers={numbers} />
+		<Rings
+			layout={model.layout}
+			now={now}
+			numbers={numbers}
+			timeline={view.timeline === true}
+		/>
 	) : (
 		<DashboardDetail now={now} number={numbers?.get(task.key)} task={task} />
 	);

@@ -11,6 +11,8 @@ use sha2::{Digest, Sha256};
 const MESSAGE_CHARS: usize = 300;
 /// A todo's text is shown as one short line.
 const TODO_CHARS: usize = 120;
+/// A subagent kind is a short name (`Explore`); a longer one is clipped.
+const AGENT_TYPE_CHARS: usize = 64;
 
 fn string<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("")
@@ -197,6 +199,7 @@ pub fn ingest(
             | "Elicitation"
             | "ElicitationResult"
             | "Stop"
+            | "SubagentStart"
             | "SubagentStop"
             | "Interrupt"
             | "StopFailure"
@@ -242,9 +245,18 @@ pub fn ingest(
         && event != "UserPromptSubmit"
         && event != "SessionStart"
         && event != "SessionEnd"
-        && !matches!(event, "Stop" | "SubagentStop" | "StopFailure" | "Interrupt")
+        && !matches!(
+            event,
+            "Stop" | "SubagentStart" | "SubagentStop" | "StopFailure" | "Interrupt"
+        )
     {
         return Ok(());
+    }
+    // Every event from inside a subagent names its kind; one that does not
+    // keeps what an earlier event said.
+    let agent_type = string(v, "agent_type");
+    if !agent_type.is_empty() {
+        s.agent_type = clipped(agent_type, AGENT_TYPE_CHARS);
     }
     let before = s.state.clone();
     let id = string(v, "tool_use_id");
@@ -411,7 +423,7 @@ pub fn ingest(
                 return Ok(());
             }
             // The call ended: whatever it changed is done, not pending.
-            store::complete_call(&tx, &s, id)?;
+            store::complete_call(&tx, &s, id, now)?;
             if event == "PostToolUse" {
                 // Claude Code reports a failed call with its own event, so a
                 // plain PostToolUse succeeded. Other providers report every
@@ -451,6 +463,19 @@ pub fn ingest(
                 s.outcome = "tool-error".into();
                 store::fail_call(&tx, &s, id)?;
             }
+        }
+        // A subagent starts its own session (keyed by `agent_id`), so its line
+        // leaves its parent's before its first call.
+        "SubagentStart" => {
+            if agent.is_empty() {
+                return Ok(());
+            }
+            s.closed = false;
+            s.state = "running".into();
+            s.observation = "observed".into();
+            s.waits.clear();
+            s.active_tools.clear();
+            s.outcome.clear();
         }
         // A subagent's report ends its own session (keyed by `agent_id`) and
         // marks where its parent's work turned on it.

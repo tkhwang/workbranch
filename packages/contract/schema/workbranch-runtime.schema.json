@@ -49,6 +49,11 @@
           "agentId": {
             "type": "string"
           },
+          "agentType": {
+            "description": "Optional. A subagent's type as its provider names it (Claude Code `agent_type`: `Explore`, `general-purpose`, a custom agent's name). Kept from the first event that carries it; an event without it leaves it as it was. Absent for main sessions (unless the provider names an agent the session was started as), for providers that do not say (Codex, Grok), and from older collectors.",
+            "type": "string",
+            "minLength": 1
+          },
           "turnId": {
             "type": "string"
           },
@@ -199,7 +204,7 @@
             }
           },
           "calls": {
-            "description": "Optional. The session's tool calls in the last 3 hours, oldest first; at most 300. `tool` is the provider's own tool name, `files` the names (never paths) of the files the call touched, `failed` true when the provider reported the call failed.",
+            "description": "Optional. The session's tool calls in the last 3 hours, oldest first; at most 300. `tool` is the provider's own tool name, `files` the names (never paths) of the files the call touched, `failed` true when the provider reported the call failed, `endedAt` when its result came in (absent while it runs and when the provider sends no result).",
             "type": "array",
             "maxItems": 300,
             "items": {
@@ -224,6 +229,10 @@
                   "type": "boolean"
                 },
                 "at": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "endedAt": {
                   "type": "integer",
                   "minimum": 0
                 }

@@ -220,3 +220,47 @@ test("runtime collector snapshot satisfies its independent schema", () => {
   assert.deepEqual(snapshot.sessions[0].lastTurn,{startedAt:snapshot.sessions[0].lastTurn.startedAt,filesChanged:1,linesAdded:1,linesRemoved:1,tests:"none",commits:0});
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+test("runtime sessions accept a subagent's type and call end times, and documents without them", () => {
+	const validate = new Ajv2020({ allErrors: true }).compile(
+		readJson("schema/workbranch-runtime.schema.json"),
+	);
+	const session = {
+		workspace: "/task",
+		provider: "claude",
+		sessionId: "s",
+		agentId: "",
+		turnId: "",
+		state: "running",
+		observation: "observed",
+		reason: "",
+		prompt: "",
+		activity: "",
+		response: "",
+		outcome: "",
+		updatedAt: 10,
+		stateChangedAt: 10,
+		calls: [{ tool: "Bash", at: 1 }],
+	};
+	const subagent = {
+		...session,
+		agentId: "helper",
+		agentType: "Explore",
+		calls: [{ tool: "Bash", at: 1, endedAt: 141 }],
+	};
+	assert.equal(
+		validate({ schemaVersion: 1, sessions: [session, subagent] }),
+		true,
+	);
+	assert.equal(
+		validate({ schemaVersion: 1, sessions: [{ ...subagent, agentType: "" }] }),
+		false,
+	);
+	assert.equal(
+		validate({
+			schemaVersion: 1,
+			sessions: [{ ...session, calls: [{ tool: "Bash", at: 1, endedAt: -1 }] }],
+		}),
+		false,
+	);
+});

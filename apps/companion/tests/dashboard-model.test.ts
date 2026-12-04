@@ -157,6 +157,10 @@ describe("buildDashboardModel", () => {
 		const ring = hidden.layout.rings[0];
 		expect(ring?.calls).toHaveLength(1);
 		expect(ring?.files).toEqual([]);
+		// The timeline is in the model too, and keeps the file name out.
+		expect(
+			ring?.timeline.rows[0]?.segments[0]?.tools[0]?.bars[0]?.files,
+		).toEqual([]);
 		expect(ring?.activity).toBeUndefined();
 		expect(ring?.message).toBeUndefined();
 
@@ -168,6 +172,9 @@ describe("buildDashboardModel", () => {
 		).layout.rings[0];
 		expect(shown?.files.map((file) => file.name)).toEqual(["store.rs"]);
 		expect(shown?.calls[0]?.files).toEqual(["store.rs"]);
+		expect(
+			shown?.timeline.rows[0]?.segments[0]?.tools[0]?.bars[0]?.files,
+		).toEqual(["store.rs"]);
 		expect(shown?.activity).toBe("Edit: /work/busy/src/store.rs");
 		expect(shown?.message).toEqual({
 			kind: "prompt",

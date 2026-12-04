@@ -14,6 +14,10 @@ pub struct Session {
     pub provider: String,
     pub session_id: String,
     pub agent_id: String,
+    /// A subagent's kind (`Explore`), as its provider names it; empty when
+    /// unknown.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent_type: String,
     pub turn_id: String,
     pub state: String,
     pub observation: String,
@@ -98,7 +102,8 @@ pub struct Turn {
 }
 
 /// A tool call as the dashboard draws it: the tool's own name, the names of
-/// the files it touched, whether it failed, and when it started.
+/// the files it touched, whether it failed, when it started, and when its
+/// result arrived, if it has.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Call {
     pub tool: String,
@@ -107,6 +112,8 @@ pub struct Call {
     #[serde(default, skip_serializing_if = "is_false")]
     pub failed: bool,
     pub at: u64,
+    #[serde(rename = "endedAt", default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<u64>,
 }
 
 /// How far a todo list has come: its size, how many are done, and the text of
@@ -197,13 +204,14 @@ const RING_SECS: u64 = 3 * 3600;
 const CALL_LIMIT: usize = 300;
 /// Upper bound on turn starts kept per session, newest kept.
 pub const TURN_LIMIT: usize = 50;
-const SCHEMA_VERSION: u32 = 3;
+const SCHEMA_VERSION: u32 = 4;
 const SESSIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS sessions (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(workspace,provider,session,agent));";
 const TRANSITIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS transitions (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, state TEXT NOT NULL, outcome TEXT NOT NULL, at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS transitions_by_session ON transitions(workspace,provider,session,agent,at); CREATE INDEX IF NOT EXISTS transitions_by_time ON transitions(at);";
 /// One row per tool call: names and numbers only, never paths, contents or
 /// command text. `files` is a JSON array of file names; `added`, `removed`
-/// and `kind` (`test`, `commit`) describe what an edit or command did.
-const TOOL_CALLS_TABLE: &str = "CREATE TABLE IF NOT EXISTS tool_calls (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool TEXT NOT NULL, files TEXT NOT NULL, edit INTEGER NOT NULL, failed INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS tool_calls_by_session ON tool_calls(workspace,provider,session,agent,at); CREATE INDEX IF NOT EXISTS tool_calls_by_time ON tool_calls(at); CREATE UNIQUE INDEX IF NOT EXISTS tool_calls_by_id ON tool_calls(workspace,provider,session,agent,tool_use_id) WHERE tool_use_id <> '';";
+/// and `kind` (`test`, `commit`) describe what an edit or command did;
+/// `ended` is when its result arrived, 0 until then (version 4 on).
+const TOOL_CALLS_TABLE: &str = "CREATE TABLE IF NOT EXISTS tool_calls (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool TEXT NOT NULL, files TEXT NOT NULL, edit INTEGER NOT NULL, failed INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, ended INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS tool_calls_by_session ON tool_calls(workspace,provider,session,agent,at); CREATE INDEX IF NOT EXISTS tool_calls_by_time ON tool_calls(at); CREATE UNIQUE INDEX IF NOT EXISTS tool_calls_by_id ON tool_calls(workspace,provider,session,agent,tool_use_id) WHERE tool_use_id <> '';";
 /// How long a hook writer waits for another writer's commit. Hooks from
 /// several sessions serialize on one database, and each commit fsyncs, so on
 /// a busy disk the queue outlasts a short timeout and the event is lost.
@@ -222,12 +230,31 @@ fn initialize(db: &Connection) -> Result<()> {
         return Ok(());
     }
     // A new store gets every table; an older one gains what it lacks: version
-    // 1 (sessions only) the transition log, versions 1 and 2 the call log.
-    // IMMEDIATE serializes hooks that upgrade at once, and IF NOT EXISTS makes
-    // the later one a no-op.
-    db.execute_batch(&format!(
-        "BEGIN IMMEDIATE; {SESSIONS_TABLE} {TRANSITIONS_TABLE} {TOOL_CALLS_TABLE} PRAGMA user_version={SCHEMA_VERSION}; COMMIT;"
-    ))?;
+    // 1 (sessions only) the transition log, versions 1 and 2 the call log,
+    // version 3 the call log's end time. IMMEDIATE serializes hooks that
+    // upgrade at once, and IF NOT EXISTS and the column check make the later
+    // one a no-op.
+    db.execute_batch("BEGIN IMMEDIATE")?;
+    let upgraded = upgrade(db);
+    db.execute_batch(if upgraded.is_ok() {
+        "COMMIT"
+    } else {
+        "ROLLBACK"
+    })?;
+    upgraded
+}
+
+fn upgrade(db: &Connection) -> Result<()> {
+    db.execute_batch(&format!("{SESSIONS_TABLE} {TRANSITIONS_TABLE} {TOOL_CALLS_TABLE}"))?;
+    let ended: bool = db.query_row(
+        "SELECT count(*) > 0 FROM pragma_table_info('tool_calls') WHERE name = 'ended'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !ended {
+        db.execute_batch("ALTER TABLE tool_calls ADD COLUMN ended INTEGER NOT NULL DEFAULT 0")?;
+    }
+    db.execute_batch(&format!("PRAGMA user_version={SCHEMA_VERSION}"))?;
     Ok(())
 }
 pub fn open_memory() -> Result<Connection> {
@@ -353,9 +380,14 @@ pub fn record_call(db: &Connection, s: &Session, call: &CallRecord, at: u64) -> 
     Ok(())
 }
 
-/// Marks the call `tool_use_id` of `s` as ended, failed or not: a commit it
-/// ran then counts, while one still waiting (an interrupted turn) does not.
-pub fn complete_call(db: &Connection, s: &Session, tool_use_id: &str) -> Result<()> {
+/// Marks the call `tool_use_id` of `s` as ended at `at`, failed or not: a
+/// commit it ran then counts, while one still waiting (an interrupted turn)
+/// does not. A repeated result keeps the first end time.
+pub fn complete_call(db: &Connection, s: &Session, tool_use_id: &str, at: u64) -> Result<()> {
+    db.execute(
+        "UPDATE tool_calls SET ended=max(?, at) WHERE workspace=? AND provider=? AND session=? AND agent=? AND tool_use_id=? AND ended = 0",
+        params![i64::try_from(at)?, s.workspace, s.provider, s.session_id, s.agent_id, tool_use_id],
+    )?;
     db.execute(
         "UPDATE tool_calls SET kind = kind || ' done' WHERE workspace=? AND provider=? AND session=? AND agent=? AND tool_use_id=? AND kind <> '' AND ' ' || kind || ' ' NOT LIKE '% done %'",
         params![s.workspace, s.provider, s.session_id, s.agent_id, tool_use_id],
@@ -501,10 +533,13 @@ pub fn turn_summary(db: &Connection, s: &Session) -> Result<Option<TurnSummary>>
 
 /// The session's calls since `since`, oldest first; at most `CALL_LIMIT`,
 /// newest kept.
-fn calls_of(db: &Connection, s: &Session, since: u64) -> Result<Vec<Call>> {
-    let mut stmt = db.prepare(
-        "SELECT tool, files, failed, at FROM tool_calls WHERE workspace=? AND provider=? AND session=? AND agent=? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT ?",
-    )?;
+fn calls_of(db: &Connection, s: &Session, since: u64, ended: bool) -> Result<Vec<Call>> {
+    // A version 3 store has no end times; its calls read as never ended.
+    let mut stmt = db.prepare(if ended {
+        "SELECT tool, files, failed, at, ended FROM tool_calls WHERE workspace=? AND provider=? AND session=? AND agent=? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT ?"
+    } else {
+        "SELECT tool, files, failed, at, 0 FROM tool_calls WHERE workspace=? AND provider=? AND session=? AND agent=? AND at >= ? ORDER BY at DESC, rowid DESC LIMIT ?"
+    })?;
     let rows = stmt.query_map(
         params![
             s.workspace,
@@ -520,18 +555,20 @@ fn calls_of(db: &Connection, s: &Session, since: u64) -> Result<Vec<Call>> {
                 r.get::<_, String>(1)?,
                 r.get::<_, bool>(2)?,
                 r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
             ))
         },
     )?;
     let mut calls = Vec::new();
     for row in rows {
-        let (tool, files, failed, at) = row?;
+        let (tool, files, failed, at, ended) = row?;
         calls.push(Call {
             tool,
             // A row the collector wrote always parses; anything else has no names.
             files: serde_json::from_str(&files).unwrap_or_default(),
             failed,
             at: u64::try_from(at).unwrap_or(0),
+            ended_at: u64::try_from(ended).ok().filter(|ended| *ended > 0),
         });
     }
     calls.reverse();
@@ -572,8 +609,9 @@ pub fn snapshot(db: &Connection, now: u64) -> Result<Vec<Session>> {
     // A version 1 store has no transition log yet; its sessions carry no history.
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     let logged = version >= 2;
-    // Calls are logged from version 3 on.
+    // Calls are logged from version 3 on, with their end from version 4.
     let calls_logged = version >= 3;
+    let calls_ended = version >= 4;
     let ring_start = now.saturating_sub(RING_SECS);
     let mut result = Vec::new();
     for item in data {
@@ -598,7 +636,7 @@ pub fn snapshot(db: &Connection, now: u64) -> Result<Vec<Session>> {
             }
         }
         if calls_logged {
-            s.calls = calls_of(db, &s, ring_start)?;
+            s.calls = calls_of(db, &s, ring_start, calls_ended)?;
         }
         s.turns.retain(|turn| turn.at >= ring_start);
         if s.state != "finished" {
