@@ -8,7 +8,7 @@ updated: 2026-12-04T14:41:43.000Z
 # COMP006 · interactive dashboard 에 agent timeline 추가
 
 ## Background
-- interactive dashboard 의 상세 화면([COMP005](../../intents/COMP005-dashboard-hot-keys.md) R7)은 task 하나의 큰 링과 세션 목록을 보인다. 세션 행마다 agent·상태·경과 시간과, 최근 3시간을 왼쪽 → 오른쪽으로 그린 얇은 상태 막대(상태 구간과 turn 시작)가 있다. subagent 세션은 `subagent` 표시를 단 별도 행이다. 그래도 가까이 앉아 상세를 연 사람이 알고 싶은 "지금 turn 에서 agent 들이 어떤 순서로 무엇을 했는가"는 잘 보이지 않는다.
+- interactive dashboard 의 상세 화면([COMP005](COMP005-dashboard-hot-keys.md) R7)은 task 하나의 큰 링과 세션 목록을 보인다. 세션 행마다 agent·상태·경과 시간과, 최근 3시간을 왼쪽 → 오른쪽으로 그린 얇은 상태 막대(상태 구간과 turn 시작)가 있다. subagent 세션은 `subagent` 표시를 단 별도 행이다. 그래도 가까이 앉아 상세를 연 사람이 알고 싶은 "지금 turn 에서 agent 들이 어떤 순서로 무엇을 했는가"는 잘 보이지 않는다.
   - 상태 막대에는 tool 호출이 없다. 호출은 링 안쪽 점으로만 보이고, 각도로만 시간이 표시되어 순서와 간격을 읽기 어렵다.
   - subagent 행은 부모 행과 이어져 있지 않다. 언제 갈라져 얼마 동안 무엇을 했고 언제 돌아왔는지는 보이지 않는다.
   - 테스트처럼 오래 걸린 호출도 점 하나라서 "4분째 테스트 중"이나 "테스트가 실패했다"가 드러나지 않는다.

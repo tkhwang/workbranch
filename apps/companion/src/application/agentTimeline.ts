@@ -109,9 +109,25 @@ export type TimelineRow = {
 
 export type AgentTimeline = {
 	readonly rows: readonly TimelineRow[];
-	/** Subagent rows merged into one `+n subagent` line. */
+	/** Subagents left off the screen, counted on one `+n` line. */
 	readonly hidden: number;
+	/** Main sessions left off the screen, on the same line. */
+	readonly hiddenMain: number;
 };
+
+/** The line that counts the agents left off: `+3 subagent`, or `+4 agent` once a main session is among them. */
+export function moreLabel(timeline: AgentTimeline): string | undefined {
+	const count = timeline.hidden + timeline.hiddenMain;
+	if (count === 0) return undefined;
+	return timeline.hiddenMain > 0 ? `+${count} agent` : `+${count} subagent`;
+}
+
+// A row left off the screen, added to the count it belongs to.
+function hide(timeline: AgentTimeline, row: TimelineRow): AgentTimeline {
+	return row.subagent
+		? { ...timeline, hidden: timeline.hidden + row.segments.length }
+		: { ...timeline, hiddenMain: timeline.hiddenMain + 1 };
+}
 
 type Window = {
 	readonly from: number;
@@ -208,7 +224,10 @@ type Call = NonNullable<AgentSession["calls"]>[number];
 // When each call ended, as the view draws it: its result's time, now for
 // the newest unfinished call of a live session whose collector sends end
 // times, else its start (a short bar).
-function callEnds(session: AgentSession, now: number): readonly number[] {
+function callEnds(
+	session: AgentSession,
+	now: number,
+): readonly { readonly end: number; readonly open: boolean }[] {
 	const calls = session.calls ?? [];
 	const knowsEnds = calls.some((call) => call.endedAt !== undefined);
 	const lastEndedStart = Math.max(
@@ -220,11 +239,14 @@ function callEnds(session: AgentSession, now: number): readonly number[] {
 		calls.forEach((call, index) => {
 			if (call.endedAt === undefined && call.at >= lastEndedStart) open = index;
 		});
-	return calls.map((call, index) => {
-		if (index === open) return now;
-		const end = call.endedAt ?? call.at;
-		return Math.min(Math.max(end, call.at), now);
-	});
+	return calls.map((call, index) =>
+		index === open
+			? { end: now, open: true }
+			: {
+					end: Math.min(Math.max(call.endedAt ?? call.at, call.at), now),
+					open: false,
+				},
+	);
 }
 
 function callLabel(
@@ -329,7 +351,7 @@ function segment(
 	const marks: TimelineMark[] = [];
 	const ticks: TimelineTick[] = [];
 	calls.forEach((call, index) => {
-		const end = ends[index] ?? call.at;
+		const end = ends[index]?.end ?? call.at;
 		if (end < window.from || call.at > window.now) return;
 		const group = toolGroup(call.tool);
 		if (group === LAUNCH_GROUP) return;
@@ -338,7 +360,7 @@ function segment(
 			return;
 		}
 		const failed = call.failed === true;
-		const running = end === window.now && call.endedAt === undefined;
+		const running = ends[index]?.open === true;
 		const from = at(call.at);
 		ticks.push({ at: from, group, failed });
 		bars.push({
@@ -546,7 +568,7 @@ export function buildAgentTimeline(
 			});
 		}
 	}
-	return { rows, hidden: 0 };
+	return { rows, hidden: 0, hiddenMain: 0 };
 }
 
 /** Screen rows a timeline row takes: its line, and its tool rows unless folded. */
@@ -559,7 +581,7 @@ export function rowHeight(row: TimelineRow): number {
 export function timelineHeight(timeline: AgentTimeline): number {
 	return (
 		timeline.rows.reduce((sum, row) => sum + rowHeight(row), 0) +
-		(timeline.hidden > 0 ? 1 : 0)
+		(timeline.hidden + timeline.hiddenMain > 0 ? 1 : 0)
 	);
 }
 
@@ -591,8 +613,8 @@ export function fitTimeline(
 	capacity: number,
 ): AgentTimeline {
 	let rows = [...timeline.rows];
-	let hidden = timeline.hidden;
-	const height = () => timelineHeight({ rows, hidden });
+	let counts: AgentTimeline = timeline;
+	const height = () => timelineHeight({ ...counts, rows });
 	const subagents = () =>
 		rows.filter((row) => row.subagent).sort((a, b) => startOf(a) - startOf(b));
 	for (const row of subagents()) {
@@ -603,7 +625,7 @@ export function fitTimeline(
 	for (const row of subagents()) {
 		if (height() <= capacity) break;
 		rows = rows.filter((r) => r !== row);
-		hidden += 1;
+		counts = hide(counts, row);
 	}
 	while (height() > capacity) {
 		const widest = rows
@@ -622,11 +644,12 @@ export function fitTimeline(
 			rows[unfolded] = { ...target, folded: true };
 			continue;
 		}
-		if (rows.length <= 1) break;
+		const last = rows.at(-1);
+		if (rows.length <= 1 || last === undefined) break;
 		rows = rows.slice(0, -1);
-		hidden += 1;
+		counts = hide(counts, last);
 	}
-	return { rows, hidden };
+	return { ...counts, rows };
 }
 
 /**
@@ -639,7 +662,7 @@ export function compactTimeline(
 	mergeSubagents: boolean,
 ): AgentTimeline {
 	const folded = timeline.rows.map((row) => ({ ...row, folded: true }));
-	if (!mergeSubagents) return { rows: folded, hidden: timeline.hidden };
+	if (!mergeSubagents) return { ...timeline, rows: folded };
 	const rows: TimelineRow[] = [];
 	for (const row of folded) {
 		if (row.parent === undefined) {
@@ -668,11 +691,14 @@ export function compactTimeline(
 				: { ...row, label: `subagent ×${row.segments.length}` },
 		),
 		hidden: timeline.hidden,
+		hiddenMain: timeline.hiddenMain,
 	};
 }
 
 /** Screen lines a task's head (its title and state) takes on the overview. */
 export const TASK_HEAD_LINES = 2;
+
+const EMPTY: AgentTimeline = { rows: [], hidden: 0, hiddenMain: 0 };
 
 const subagentRows = (timeline: AgentTimeline) =>
 	timeline.rows.filter((row) => row.subagent).length;
@@ -687,27 +713,31 @@ const overviewHeight = (timelines: readonly AgentTimeline[]) =>
  * The overview's timelines (intent R3, R4), in the tasks' order, folded to
  * one line per agent and fitted to `capacity` screen lines: while they do
  * not fit, the task with the most subagent lines merges them into one
- * (`subagent ×n`); should main lines alone overflow, the tallest task's last
- * lines give way to a `+n` line.
+ * (`subagent ×n`), each task once and only where that saves a line; should
+ * that not be enough, the tallest task's last lines give way to a `+n` line.
  */
 export function fitOverviewTimelines(
 	timelines: readonly AgentTimeline[],
 	capacity: number,
 ): readonly AgentTimeline[] {
 	const fitted = timelines.map((timeline) => compactTimeline(timeline, false));
+	const merged = timelines.map((timeline) => compactTimeline(timeline, true));
+	const saves = (index: number) =>
+		timelineHeight(fitted[index] ?? EMPTY) -
+		timelineHeight(merged[index] ?? EMPTY);
 	while (overviewHeight(fitted) > capacity) {
 		const most = fitted.reduce<number | undefined>(
 			(best, timeline, index) =>
-				subagentRows(timeline) > 1 &&
+				saves(index) > 0 &&
 				(best === undefined ||
 					subagentRows(timeline) > subagentRows(fitted[best] ?? timeline))
 					? index
 					: best,
 			undefined,
 		);
-		const source = most === undefined ? undefined : timelines[most];
-		if (most === undefined || source === undefined) break;
-		fitted[most] = compactTimeline(source, true);
+		const target = most === undefined ? undefined : merged[most];
+		if (most === undefined || target === undefined) break;
+		fitted[most] = target;
 	}
 	while (overviewHeight(fitted) > capacity) {
 		const tallest = fitted.reduce<number | undefined>(
@@ -720,11 +750,13 @@ export function fitOverviewTimelines(
 			undefined,
 		);
 		const timeline = tallest === undefined ? undefined : fitted[tallest];
-		if (tallest === undefined || timeline === undefined) break;
-		fitted[tallest] = {
-			rows: timeline.rows.slice(0, -1),
-			hidden: timeline.hidden + 1,
-		};
+		const last = timeline?.rows.at(-1);
+		if (tallest === undefined || timeline === undefined || last === undefined)
+			break;
+		fitted[tallest] = hide(
+			{ ...timeline, rows: timeline.rows.slice(0, -1) },
+			last,
+		);
 	}
 	return fitted;
 }
@@ -768,21 +800,26 @@ export function placeTexts(
 	bars: readonly TimelineBar[],
 ): readonly (PlacedText | undefined)[] {
 	let taken = 0;
+	// Where the bars so far end: a bar of another group in the same row can
+	// reach past a later, shorter one.
+	let reach = 0;
 	return bars.map((bar, index) => {
 		const next = bars[index + 1]?.from ?? 1;
 		const fits = (text: string) => (text.length + 1) * CHAR_SHARE;
+		const covered = reach > bar.to;
+		reach = Math.max(reach, bar.to);
 		for (const said of texts(bar)) {
 			const text = bar.failed && !said.includes("✕") ? `✕ ${said}` : said;
 			if (bar.to - bar.from >= fits(text)) {
-				taken = bar.to;
+				taken = Math.max(taken, bar.to);
 				return { text, side: "inside" };
 			}
-			if (bar.to + fits(text) <= next) {
+			if (!covered && bar.to + fits(text) <= next) {
 				taken = bar.to + fits(text);
 				return { text, side: "after" };
 			}
 			if (bar.from - fits(text) >= taken) {
-				taken = bar.to;
+				taken = Math.max(taken, bar.to);
 				return { text, side: "before" };
 			}
 		}

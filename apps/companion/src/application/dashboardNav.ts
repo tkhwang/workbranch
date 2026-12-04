@@ -58,9 +58,9 @@ export type NavKey =
 	| { readonly kind: "page"; readonly step: 1 | -1 };
 
 /**
- * The dashboard's key for a press. By the physical key, since under a Korean
- * input method the characters differ; f and t also by their characters, for
- * layouts that have them elsewhere.
+ * The dashboard's key for a press. f and t by their characters first, for
+ * layouts that have them elsewhere (Colemak's t is on the F key), then by the
+ * physical key, since under a Korean input method the characters differ.
  */
 export function navKey(press: KeyPress): NavKey | undefined {
 	if (press.metaKey || press.altKey || press.ctrlKey || press.shiftKey)
@@ -69,11 +69,11 @@ export function navKey(press: KeyPress): NavKey | undefined {
 	if (digit !== undefined) return { kind: "number", number: Number(digit) };
 	if (press.code === "ArrowRight") return { kind: "page", step: 1 };
 	if (press.code === "ArrowLeft") return { kind: "page", step: -1 };
-	if (press.code === "KeyF" || press.key.toLowerCase() === "f")
-		return { kind: "all" };
-	return press.code === "KeyT" || press.key.toLowerCase() === "t"
-		? { kind: "timeline" }
-		: undefined;
+	const key = press.key.toLowerCase();
+	if (key === "f") return { kind: "all" };
+	if (key === "t") return { kind: "timeline" };
+	if (press.code === "KeyF") return { kind: "all" };
+	return press.code === "KeyT" ? { kind: "timeline" } : undefined;
 }
 
 /** How many pages hold this many tasks; one even for none. */

@@ -5,6 +5,7 @@
 // in the model only when Settings allows it.
 import {
 	fitTimeline,
+	moreLabel,
 	type TimelineRow,
 	type TimelineSegment,
 } from "../application/agentTimeline";
@@ -36,11 +37,11 @@ function stateTone(segment: TimelineSegment): string {
 // Each line's agent, state and time in that state (COMP005 R7 by line).
 function States({
 	rows,
-	hidden,
+	more,
 	now,
 }: {
 	readonly rows: readonly TimelineRow[];
-	readonly hidden: number;
+	readonly more: string | undefined;
 	readonly now: number;
 }) {
 	const keys = occurrenceKeys(rows.map((row) => row.key));
@@ -66,11 +67,11 @@ function States({
 					</li>
 				);
 			})}
-			{hidden > 0 ? (
+			{more === undefined ? null : (
 				<li className="detail-state">
-					<span className="detail-state-time">+{hidden} subagent</span>
+					<span className="detail-state-time">{more}</span>
 				</li>
-			) : null}
+			)}
 		</ul>
 	);
 }
@@ -190,7 +191,7 @@ export function DashboardDetail({
 				<section aria-label="에이전트" className="detail-agents">
 					<h2 className="detail-sessions-title">에이전트 · 최근 30분</h2>
 					<AgentTimeline timeline={timeline} />
-					<States hidden={timeline.hidden} now={now} rows={timeline.rows} />
+					<States more={moreLabel(timeline)} now={now} rows={timeline.rows} />
 				</section>
 				<div className="detail-rest">
 					<Work task={task} />

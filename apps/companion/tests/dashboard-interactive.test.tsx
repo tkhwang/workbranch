@@ -320,6 +320,25 @@ describe("task detail", () => {
 			TIMELINES,
 		);
 		expect(overview).toContain("<li>Explore · 실행 중 · Search 1</li>");
+		// …and how its calls went.
+		const failed = interactive(
+			modelOf([
+				session("t1", {
+					sessionId: "lead",
+					calls: [
+						{ tool: "Bash", at: NOW_SECONDS - 300, endedAt: NOW_SECONDS - 180 },
+						{
+							tool: "Bash",
+							at: NOW_SECONDS - 100,
+							endedAt: NOW_SECONDS - 60,
+							failed: true,
+						},
+					],
+				}),
+			]),
+			open("t1"),
+		);
+		expect(failed).toMatch(/<li>[^<]* · Bash 2 \(실패 1\)<\/li>/);
 	});
 
 	it("names subagents by kind and draws a call as long as it took, from a collector that says so (R9, R13)", () => {

@@ -207,6 +207,12 @@ describe("the timeline view (R5)", () => {
 		expect(navKey(press("KeyT", { key: "t", ctrlKey: true }))).toBeUndefined();
 	});
 
+	it("follows the character over the physical key where both name a shortcut", () => {
+		// Colemak types t on the F key and f on the E key.
+		expect(navKey(press("KeyF", { key: "t" }))).toEqual(TIMELINE_KEY);
+		expect(navKey(press("KeyE", { key: "f" }))).toEqual(ALL_KEY);
+	});
+
 	it("trades rings and timelines on the overview", () => {
 		expect(pressing(OVERVIEW, TIMELINE_KEY)).toEqual(TIMELINES);
 		expect(pressing(OVERVIEW, TIMELINE_KEY, TIMELINE_KEY)).toEqual(OVERVIEW);

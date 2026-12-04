@@ -3,6 +3,7 @@
 // at the right end. The drawing is for the eye; its words go to a list a
 // screen reader reads.
 import {
+	moreLabel,
 	type PlacedText,
 	placeTexts,
 	type AgentTimeline as Timeline,
@@ -52,9 +53,10 @@ type Line =
 			readonly row: TimelineRow;
 			readonly tool: TimelineToolRow;
 	  }
-	| { readonly kind: "more"; readonly hidden: number };
+	| { readonly kind: "more"; readonly label: string };
 
 function lines(timeline: Timeline): readonly Line[] {
+	const more = moreLabel(timeline);
 	return [
 		...timeline.rows.flatMap((row): Line[] => {
 			const current = row.segments.at(-1);
@@ -64,9 +66,7 @@ function lines(timeline: Timeline): readonly Line[] {
 				...tools.map((tool): Line => ({ kind: "tool", row, tool })),
 			];
 		}),
-		...(timeline.hidden > 0
-			? [{ kind: "more", hidden: timeline.hidden } as const]
-			: []),
+		...(more === undefined ? [] : [{ kind: "more", label: more } as const]),
 	];
 }
 
@@ -207,14 +207,20 @@ function Forks({ lines: all }: { readonly lines: readonly Line[] }) {
 	);
 }
 
+// A tool row in words: its calls, and how many failed or still run.
+function describeTool(tool: TimelineToolRow): string {
+	const calls = tool.bars.reduce((n, bar) => n + bar.count, 0);
+	const failed = tool.bars.filter((bar) => bar.failed).length;
+	const running = tool.bars.some((bar) => bar.running);
+	const how = [failed > 0 ? `실패 ${failed}` : "", running ? "실행 중" : ""]
+		.filter(Boolean)
+		.join(", ");
+	return `${toolName(tool)} ${calls}${how === "" ? "" : ` (${how})`}`;
+}
+
 function describe(row: TimelineRow): string {
 	const current = row.segments.at(-1);
-	const tools = (current?.tools ?? [])
-		.map(
-			(tool) =>
-				`${toolName(tool)} ${tool.bars.reduce((n, bar) => n + bar.count, 0)}`,
-		)
-		.join(", ");
+	const tools = (current?.tools ?? []).map(describeTool).join(", ");
 	return [rowName(row), current === undefined ? "" : stateLabel(current), tools]
 		.filter(Boolean)
 		.join(" · ");
@@ -264,7 +270,7 @@ export function AgentTimeline({
 					if (line.kind === "more")
 						return (
 							<div className="tl-line" data-kind="more" key={keys[index]}>
-								<span className="tl-label">+{line.hidden} subagent</span>
+								<span className="tl-label">{line.label}</span>
 								<span className="tl-track" />
 							</div>
 						);
@@ -305,7 +311,9 @@ export function AgentTimeline({
 				{timeline.rows.map((row) => (
 					<li key={row.key}>{describe(row)}</li>
 				))}
-				{timeline.hidden > 0 ? <li>+{timeline.hidden} subagent</li> : null}
+				{moreLabel(timeline) === undefined ? null : (
+					<li>{moreLabel(timeline)}</li>
+				)}
 			</ul>
 		</div>
 	);

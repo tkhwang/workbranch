@@ -6,6 +6,7 @@ import {
 	fitOverviewTimelines,
 	fitTimeline,
 	formatDuration,
+	moreLabel,
 	placeTexts,
 	type TimelineBar,
 	type TimelineRow,
@@ -322,6 +323,16 @@ describe("buildAgentTimeline", () => {
 		expect(bash?.label).toBe("2m20s");
 	});
 
+	it("does not call a point call running because it started this second", () => {
+		const timeline = buildAgentTimeline(
+			task([session({ calls: [{ tool: "Bash", at: NOW }] })]),
+			NOW,
+		);
+		expect(timeline.rows[0]?.segments[0]?.tools[0]?.bars[0]?.running).toBe(
+			false,
+		);
+	});
+
 	it("draws calls from a collector without end times at their start, never to now", () => {
 		const timeline = buildAgentTimeline(
 			task([session({ calls: [{ tool: "Bash", at: NOW - 140 }] })]),
@@ -436,6 +447,43 @@ describe("fitTimeline", () => {
 				}
 	});
 
+	it("counts every subagent of a hidden line, not the line (R17)", () => {
+		// Six subagents one after another share one line, a seventh that
+		// overlaps them all takes another; ten main sessions with no calls and
+		// the +n line leave room for neither.
+		const timeline = buildAgentTimeline(
+			task([
+				...Array.from({ length: 10 }, (_, i) =>
+					session({ sessionId: i === 0 ? "s" : `m${i}` }),
+				),
+				...Array.from({ length: 6 }, (_, i) =>
+					subagent(`a${i}`, (20 - 3 * i) * MINUTE, (19 - 3 * i) * MINUTE),
+				),
+				subagent("b", 21 * MINUTE, undefined),
+			]),
+			NOW,
+		);
+		expect(timeline.rows.filter((row) => row.subagent)).toHaveLength(2);
+		const fitted = fitTimeline(timeline, 11);
+		expect(fitted.rows.filter((row) => row.subagent)).toHaveLength(0);
+		expect(fitted.hidden).toBe(7);
+		expect(moreLabel(fitted)).toBe("+7 subagent");
+	});
+
+	it("does not call hidden main sessions subagents", () => {
+		const timeline = buildAgentTimeline(
+			task(
+				Array.from({ length: 18 }, (_, i) => session({ sessionId: `m${i}` })),
+			),
+			NOW,
+		);
+		const fitted = fitTimeline(timeline, 16);
+		expect(fitted.rows).toHaveLength(15);
+		expect(fitted.hidden).toBe(0);
+		expect(fitted.hiddenMain).toBe(3);
+		expect(moreLabel(fitted)).toBe("+3 agent");
+	});
+
 	it("leaves a timeline that fits as it is", () => {
 		const timeline = busy(1, true);
 		expect(fitTimeline(timeline, 50)).toEqual(timeline);
@@ -465,10 +513,10 @@ describe("compactTimeline", () => {
 });
 
 describe("fitOverviewTimelines", () => {
-	const withSubagents = (n: number) =>
+	const withSubagents = (n: number, started = 20) =>
 		buildAgentTimeline(
 			task([
-				main,
+				session({ stateChangedAt: NOW - started * MINUTE }),
 				...Array.from({ length: n }, (_, i) =>
 					subagent(`a${i}`, (20 - i) * MINUTE, undefined),
 				),
@@ -503,15 +551,34 @@ describe("fitOverviewTimelines", () => {
 	});
 
 	it("fits six tasks with many subagents, in their order, on any screen (R4)", () => {
-		const timelines = [3, 12, 0, 7, 20, 1].map(withSubagents);
+		// Each task's main line starts at its own minute, which tells them apart.
+		const timelines = [3, 12, 0, 7, 20, 1].map((n, i) =>
+			withSubagents(n, 21 + i),
+		);
+		const starts = (all: readonly AgentTimeline[]) =>
+			all.map((t) => t.rows[0]?.segments[0]?.from);
+		expect(new Set(starts(timelines)).size).toBe(6);
 		// A task needs at least its head, its main line and one merged line.
 		for (const capacity of [24, 30, 40]) {
 			const fitted = fitOverviewTimelines(timelines, capacity);
 			expect(height(fitted)).toBeLessThanOrEqual(capacity);
-			expect(fitted.map((t) => t.rows[0]?.key)).toEqual(
-				timelines.map((t) => t.rows[0]?.key),
-			);
+			expect(starts(fitted)).toEqual(starts(timelines));
 		}
+	});
+
+	it("ends when merging would not save a line, and trims instead", () => {
+		// Subagents whose main session is not on screen have nothing to merge into.
+		const orphans = buildAgentTimeline(
+			task(
+				Array.from({ length: 28 }, (_, i) =>
+					subagent(`o${i}`, 20 * MINUTE, undefined, { sessionId: "gone" }),
+				),
+			),
+			NOW,
+		);
+		const [fitted] = fitOverviewTimelines([orphans], 20);
+		expect(height(fitted ? [fitted] : [])).toBe(20);
+		expect(fitted?.hidden).toBe(11);
 	});
 
 	it("gives the tallest task's last lines way to a +n line when main lines alone overflow", () => {
@@ -529,7 +596,8 @@ describe("fitOverviewTimelines", () => {
 		// Head 2 + two lines + the +4 line.
 		const [fitted] = fitOverviewTimelines([many], 5);
 		expect(fitted?.rows).toHaveLength(2);
-		expect(fitted?.hidden).toBe(4);
+		expect(fitted?.hiddenMain).toBe(4);
+		expect(fitted ? moreLabel(fitted) : undefined).toBe("+4 agent");
 	});
 });
 
@@ -575,6 +643,14 @@ describe("placeTexts", () => {
 			["after", "×5"],
 			["inside", "2m20s"],
 		]);
+	});
+
+	it("puts no text after a bar that a longer, earlier bar still covers", () => {
+		const [, short] = placeTexts([
+			bar(0.1, 0.5, { group: "Bash", label: "12m00s" }),
+			bar(0.2, 0.21, { count: 3 }),
+		]);
+		expect(short?.side).not.toBe("after");
 	});
 
 	it("marks a failed bar's text with ✕ once", () => {
