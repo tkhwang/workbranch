@@ -1,0 +1,314 @@
+/* The agent timeline (application/agentTimeline.ts): one line per agent,
+   its tool rows under it, all lines of one height so a screen holds a known
+   number of them. Agents keep to ink; colour is for state and tool group. */
+.tl {
+	--tl-line: calc(2.4 * var(--unit, 1vh));
+	--tl-label: 9.5em;
+	--tool-Bash: var(--repo-1);
+	--tool-Read: var(--repo-2);
+	--tool-Edit: var(--repo-3);
+	--tool-Write: var(--repo-4);
+	--tool-Search: var(--notify);
+	--tool-Web: var(--done);
+	--tool-Agent: var(--muted);
+	--tool-Todo: var(--dashboard-ink);
+	--tool-Ask: var(--runtime-waiting);
+	--tool-MCP: var(--muted);
+	--tool-Other: var(--faint);
+	font-size: clamp(10px, calc(1.45 * var(--unit, 1vh)), 19px);
+	min-width: 0;
+}
+
+.tl[data-variant="compact"] {
+	--tl-line: calc(1.9 * var(--unit, 1vh));
+	--tl-label: 8em;
+	font-size: clamp(10px, calc(1.25 * var(--unit, 1vh)), 16px);
+}
+
+.tl-grid {
+	position: relative;
+}
+
+.tl-line {
+	align-items: center;
+	display: grid;
+	grid-template-columns: var(--tl-label) minmax(0, 1fr);
+	height: var(--tl-line);
+}
+
+.tl-label {
+	color: var(--muted);
+	overflow: hidden;
+	padding-right: 0.8em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tl-line[data-kind="agent"] .tl-label {
+	color: var(--dashboard-ink);
+	font-weight: 600;
+}
+
+.tl-line[data-kind="agent"][data-subagent] .tl-label {
+	font-weight: 500;
+}
+
+.tl-line[data-kind="tool"] .tl-label {
+	font-size: 0.88em;
+	padding-left: 1.2em;
+}
+
+.tl-line[data-kind="more"] .tl-label {
+	font-style: italic;
+}
+
+.tl-track {
+	height: 100%;
+	position: relative;
+}
+
+/* The agent's line, its state in the stroke. */
+.tl-span {
+	border-top: 2px solid var(--runtime-running);
+	position: absolute;
+	top: calc(50% - 1px);
+}
+
+.tl-span[data-state="delegating"] {
+	border-top: 2px dashed var(--faint);
+}
+
+.tl-span[data-state="waiting"] {
+	border-top: 5px solid var(--runtime-waiting);
+	top: calc(50% - 2.5px);
+}
+
+.tl-span[data-state="finished"] {
+	border-top: 2px dotted var(--runtime-finished);
+}
+
+.tl-bar {
+	align-items: center;
+	background: var(--tool-Other);
+	border-radius: 3px;
+	display: flex;
+	height: 46%;
+	min-width: 3px;
+	position: absolute;
+	top: 27%;
+}
+
+.tl-bar[data-group="Bash"] {
+	background: var(--tool-Bash);
+}
+.tl-bar[data-group="Read"] {
+	background: var(--tool-Read);
+}
+.tl-bar[data-group="Edit"] {
+	background: var(--tool-Edit);
+}
+.tl-bar[data-group="Write"] {
+	background: var(--tool-Write);
+}
+.tl-bar[data-group="Search"] {
+	background: var(--tool-Search);
+}
+.tl-bar[data-group="Web"] {
+	background: var(--tool-Web);
+}
+.tl-bar[data-group="MCP"] {
+	background: var(--tool-MCP);
+}
+
+.tl-bar[data-running] {
+	background-image: linear-gradient(
+		90deg,
+		transparent 70%,
+		color-mix(in srgb, var(--surface-0) 35%, transparent)
+	);
+}
+
+.tl-bar[data-failed] {
+	outline: 1.5px solid var(--blocked);
+}
+
+.tl-fail {
+	color: var(--blocked);
+	font-weight: 700;
+}
+
+/* What a bar says sits beside it, after it or, with no room there, before. */
+.tl-bar-text {
+	color: var(--dashboard-ink);
+	font-variant-numeric: tabular-nums;
+	left: calc(100% + 0.4em);
+	position: absolute;
+	white-space: nowrap;
+}
+
+.tl-bar-text[data-side="inside"] {
+	color: var(--surface-0);
+	font-weight: 600;
+	left: 0.4em;
+}
+
+.tl-bar-text[data-side="before"] {
+	left: auto;
+	right: calc(100% + 0.4em);
+}
+
+/* A folded line's calls. */
+.tl-tick {
+	background: var(--tool-Other);
+	height: 50%;
+	margin-left: -1px;
+	position: absolute;
+	top: 25%;
+	width: 2px;
+}
+
+.tl-tick[data-group="Bash"] {
+	background: var(--tool-Bash);
+}
+.tl-tick[data-group="Read"] {
+	background: var(--tool-Read);
+}
+.tl-tick[data-group="Edit"] {
+	background: var(--tool-Edit);
+}
+.tl-tick[data-group="Write"] {
+	background: var(--tool-Write);
+}
+.tl-tick[data-group="Search"] {
+	background: var(--tool-Search);
+}
+.tl-tick[data-group="Web"] {
+	background: var(--tool-Web);
+}
+.tl-tick[data-group="MCP"] {
+	background: var(--tool-MCP);
+}
+
+.tl-tick[data-failed] {
+	background: var(--blocked);
+}
+
+/* Todo and Ask: hollow marks on the line. */
+.tl-mark {
+	background: var(--surface-0);
+	border: 2px solid var(--tool-Todo);
+	border-radius: 50%;
+	height: 0.7em;
+	margin-left: -0.35em;
+	position: absolute;
+	top: calc(50% - 0.35em);
+	width: 0.7em;
+}
+
+.tl-mark[data-group="Ask"] {
+	border-color: var(--tool-Ask);
+}
+
+.tl-join {
+	color: var(--muted);
+	font-size: 0.85em;
+	font-variant-numeric: tabular-nums;
+	margin-left: 0.4em;
+	position: absolute;
+	top: -0.2em;
+}
+
+/* A subagent that took the line over from another says its name there. */
+.tl-name {
+	color: var(--muted);
+	font-size: 0.82em;
+	margin-left: 0.3em;
+	position: absolute;
+	top: -0.45em;
+	white-space: nowrap;
+}
+
+.tl-overlay {
+	inset: 0 0 0 var(--tl-label);
+	pointer-events: none;
+	position: absolute;
+}
+
+.tl-forks {
+	height: 100%;
+	overflow: visible;
+	width: 100%;
+}
+
+.tl-forks path {
+	fill: none;
+	stroke: var(--faint);
+	stroke-dasharray: 3 3;
+	stroke-width: 1.5;
+}
+
+/* The axis above the lines: half an hour ago on the left, now on the right. */
+.tl-axis {
+	color: var(--faint);
+	font-size: 0.85em;
+}
+
+.tl-axis-mark {
+	position: absolute;
+	transform: translateX(-50%);
+	white-space: nowrap;
+}
+
+.tl-axis-mark:first-child {
+	transform: none;
+}
+
+.tl-axis-mark:last-child {
+	transform: translateX(-100%);
+}
+
+/* The overview's tasks as timelines, stacked: each under a head as tall as
+   two lines (TASK_HEAD_LINES) with its title, state and what its ring's
+   middle says. */
+.timelines {
+	--unit: min(1vh, 1vw);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: calc(0.6 * var(--unit));
+	min-height: 0;
+	overflow: hidden;
+}
+
+.timelines-task {
+	--tl-line: calc(1.9 * var(--unit));
+}
+
+.timelines-head {
+	align-items: center;
+	display: flex;
+	gap: 1.2em;
+	height: calc(2 * var(--tl-line));
+	min-width: 0;
+}
+
+.timelines-head .ring-title {
+	flex-direction: row;
+	gap: 1.2em;
+}
+
+.timelines-head .ring-pill {
+	font-size: clamp(11px, 1.5vh, 20px);
+}
+
+.timelines-head .ring-name {
+	font-size: clamp(13px, 1.9vh, 26px);
+}
+
+.timelines-middle {
+	color: var(--muted);
+	font-size: clamp(11px, 1.5vh, 20px);
+	font-variant-numeric: tabular-nums;
+	margin-left: auto;
+	white-space: nowrap;
+}

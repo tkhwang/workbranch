@@ -13,6 +13,7 @@ import {
 	pressKey,
 	settleView,
 	stepBack,
+	TIMELINES,
 	taskNumber,
 } from "../src/application/dashboardNav";
 import {
@@ -36,6 +37,7 @@ function press(code: string, fields: Partial<KeyPress> = {}): KeyPress {
 
 const number = (n: number) => ({ kind: "number", number: n }) as const;
 const ALL_KEY = { kind: "all" } as const;
+const TIMELINE_KEY = { kind: "timeline" } as const;
 const NEXT = { kind: "page", step: 1 } as const;
 const PREVIOUS = { kind: "page", step: -1 } as const;
 const detail = (key: string, page = 0): DashboardView => ({
@@ -194,6 +196,56 @@ describe("every task", () => {
 	});
 });
 
+describe("the timeline view (R5)", () => {
+	const keys = list(12);
+	const pressing = (view: DashboardView, ...presses: NavKey[]) =>
+		presses.reduce((at, key) => pressKey(at, key, keys), view);
+
+	it("reads t by its physical key and by its character", () => {
+		expect(navKey(press("KeyT", { key: "ㅅ" }))).toEqual(TIMELINE_KEY);
+		expect(navKey(press("KeyY", { key: "t" }))).toEqual(TIMELINE_KEY);
+		expect(navKey(press("KeyT", { key: "t", ctrlKey: true }))).toBeUndefined();
+	});
+
+	it("trades rings and timelines on the overview", () => {
+		expect(pressing(OVERVIEW, TIMELINE_KEY)).toEqual(TIMELINES);
+		expect(pressing(OVERVIEW, TIMELINE_KEY, TIMELINE_KEY)).toEqual(OVERVIEW);
+	});
+
+	it("does nothing on a task or on every task", () => {
+		for (const view of [detail("1"), all(1), pressing(TIMELINES, number(2))])
+			expect(pressKey(view, TIMELINE_KEY, keys)).toBe(view);
+	});
+
+	it("comes back to the timelines from a task, from every task, and when the task goes", () => {
+		const opened = pressing(TIMELINES, number(2));
+		expect(opened).toEqual({
+			kind: "detail",
+			key: "2",
+			page: 0,
+			timeline: true,
+		});
+		expect(stepBack(opened)).toEqual(TIMELINES);
+		expect(pressing(opened, number(2))).toEqual(TIMELINES);
+		expect(pressing(opened, number(5))).toEqual({
+			kind: "detail",
+			key: "5",
+			page: 0,
+			timeline: true,
+		});
+		expect(settleView(opened, ["1"])).toEqual(TIMELINES);
+		const every = pressing(TIMELINES, ALL_KEY, NEXT);
+		expect(every).toEqual({ kind: "all", page: 1, timeline: true });
+		expect(stepBack(every)).toEqual(TIMELINES);
+		expect(pressing(every, ALL_KEY)).toEqual(TIMELINES);
+		expect(stepBack(pressing(every, number(3)))).toEqual(TIMELINES);
+	});
+
+	it("leaves nothing to step back to from the timelines", () => {
+		expect(stepBack(TIMELINES)).toBeUndefined();
+	});
+});
+
 describe("stepBack", () => {
 	it("returns to the overview, where nothing is left to step back from", () => {
 		expect(stepBack(detail("a"))).toEqual(OVERVIEW);
@@ -330,6 +382,17 @@ describe("startDashboardNav", () => {
 	it("returns to the overview when the window loses the keyboard", () => {
 		start();
 		type("Digit1");
+		blur?.();
+		expect(view).toEqual(OVERVIEW);
+	});
+
+	it("goes back to the rings, not the timelines, when the window loses the keyboard", () => {
+		start();
+		type("KeyT");
+		expect(view).toEqual(TIMELINES);
+		type("Digit1");
+		escapeKey?.(3);
+		expect(view).toEqual(TIMELINES);
 		blur?.();
 		expect(view).toEqual(OVERVIEW);
 	});

@@ -199,7 +199,7 @@ function isOptionalTurns(value: unknown): boolean {
 	);
 }
 
-// Older collectors send no calls.
+// Older collectors send no calls, nor when a call ended.
 function isOptionalCalls(value: unknown): boolean {
 	return (
 		value === undefined ||
@@ -211,7 +211,8 @@ function isOptionalCalls(value: unknown): boolean {
 					(c["files"] === undefined ||
 						(Array.isArray(c["files"]) && c["files"].every(isString))) &&
 					(c["failed"] === undefined || typeof c["failed"] === "boolean") &&
-					isNonNegativeInteger(c["at"]),
+					isNonNegativeInteger(c["at"]) &&
+					isOptionalNonNegativeInteger(c["endedAt"]),
 			))
 	);
 }
@@ -282,6 +283,7 @@ export function parseRuntimeDocument(
 				"response",
 				"outcome",
 			].every((k) => typeof s[k] === "string") ||
+			!isOptionalString(s["agentType"]) ||
 			!isNonNegativeInteger(s["updatedAt"]) ||
 			!isNonNegativeInteger(s["stateChangedAt"]) ||
 			!isOptionalTransitions(s["transitions"]) ||

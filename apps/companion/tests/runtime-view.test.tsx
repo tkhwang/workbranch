@@ -432,6 +432,37 @@ describe("runtime UI", () => {
 		expect(plain?.turns).toBeUndefined();
 		expect(plain?.calls).toBeUndefined();
 	});
+	it("keeps a subagent's type and when its calls ended, and reads documents without them", () => {
+		const fresh = {
+			agentId: "helper",
+			agentType: "Explore",
+			calls: [
+				{ tool: "Bash", at: 12, endedAt: 152 },
+				{ tool: "Read", at: 14 },
+			],
+		};
+		const [parsed] = parseRuntimeDocument(
+			JSON.stringify({
+				schemaVersion: 1,
+				sessions: [{ ...session, ...fresh }],
+			}),
+		);
+		expect(parsed?.agentType).toBe("Explore");
+		expect(parsed?.calls).toEqual(fresh.calls);
+		const [plain] = parseRuntimeDocument(
+			JSON.stringify({ schemaVersion: 1, sessions: [session] }),
+		);
+		expect(plain?.agentType).toBeUndefined();
+	});
+	it("reads a newer collector's call fields it does not know", () => {
+		const [parsed] = parseRuntimeDocument(
+			JSON.stringify({
+				schemaVersion: 1,
+				sessions: [{ ...session, calls: [{ tool: "Bash", at: 1, exit: 0 }] }],
+			}),
+		);
+		expect(parsed?.calls).toHaveLength(1);
+	});
 	it("rejects malformed turns or tool calls", () => {
 		for (const bad of [
 			{ turns: [{ kind: "reply", at: 1 }] },
@@ -442,6 +473,9 @@ describe("runtime UI", () => {
 			{ calls: [{ tool: "Edit", files: [1], at: 1 }] },
 			{ calls: [{ tool: "Bash", failed: "yes", at: 1 }] },
 			{ calls: [{ tool: "Bash", at: 1.5 }] },
+			{ calls: [{ tool: "Bash", at: 1, endedAt: -1 }] },
+			{ calls: [{ tool: "Bash", at: 1, endedAt: "2" }] },
+			{ agentType: 1 },
 		])
 			expect(() =>
 				parseRuntimeDocument(

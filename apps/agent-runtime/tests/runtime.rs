@@ -502,7 +502,7 @@ fn version_1_store_is_readable_and_upgrades_on_write() {
 
     let mut db = store::open(&path).unwrap();
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     hook(&mut db, "Stop", "", 30);
     let after = store::snapshot(&store::open_read(&path).unwrap(), 40).unwrap();
     assert_eq!(after[0].transitions, log(&[("finished", 30, "turn-ended")]));
@@ -657,8 +657,8 @@ fn tool_calls_are_logged_once_with_names_and_failures() {
     assert_eq!(
         calls,
         &[
-            store::Call { tool: "Edit".into(), files: vec!["store.rs".into()], failed: false, at: 11 },
-            store::Call { tool: "Bash".into(), files: vec![], failed: true, at: 13 },
+            store::Call { tool: "Edit".into(), files: vec!["store.rs".into()], failed: false, at: 11, ended_at: None },
+            store::Call { tool: "Bash".into(), files: vec![], failed: true, at: 13, ended_at: Some(14) },
         ]
     );
     let json = serde_json::to_string(&store::snapshot(&db, 20).unwrap()).unwrap();
@@ -745,7 +745,7 @@ fn version_2_store_gains_the_call_log_and_keeps_its_history() {
     assert!(before[0].calls.is_empty(), "a version 2 store is read without calls");
     let mut db = store::open(&path).unwrap();
     let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     hook(&mut db, "PreToolUse", "Bash", 30);
     let after = store::snapshot(&store::open_read(&path).unwrap(), 40).unwrap();
     assert_eq!(after[0].transitions, log(&[("running", 10, "")]));
@@ -1200,4 +1200,121 @@ fn a_huge_unordered_edit_is_counted_in_linear_time() {
     let started = std::time::Instant::now();
     assert_eq!(tool::line_changes("Edit", &json!({"old_string": old, "new_string": new})), (20_000, 20_000));
     assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+}
+
+const V3_TOOL_CALLS: &str = "CREATE TABLE tool_calls (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, tool_use_id TEXT NOT NULL, tool TEXT NOT NULL, files TEXT NOT NULL, edit INTEGER NOT NULL, failed INTEGER NOT NULL DEFAULT 0, added INTEGER NOT NULL DEFAULT 0, removed INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);";
+
+fn v3_store(path: &std::path::Path, with_ended: bool) {
+    let v3 = rusqlite::Connection::open(path).unwrap();
+    v3.execute_batch(&format!("CREATE TABLE sessions (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY(workspace,provider,session,agent)); CREATE TABLE transitions (workspace TEXT NOT NULL, provider TEXT NOT NULL, session TEXT NOT NULL, agent TEXT NOT NULL, state TEXT NOT NULL, outcome TEXT NOT NULL, at INTEGER NOT NULL); {V3_TOOL_CALLS} PRAGMA user_version=3;")).unwrap();
+    if with_ended {
+        v3.execute_batch("ALTER TABLE tool_calls ADD COLUMN ended INTEGER NOT NULL DEFAULT 0").unwrap();
+    }
+    let s = store::Session { workspace: "/p/t".into(), provider: "claude".into(), session_id: "turn".into(), state: "running".into(), observation: "observed".into(), updated_at: 10, state_changed_at: 10, ..Default::default() };
+    v3.execute("INSERT INTO sessions VALUES (?,?,?,?,?,?)", rusqlite::params![s.workspace, s.provider, s.session_id, s.agent_id, serde_json::to_string(&s).unwrap(), 10]).unwrap();
+    v3.execute("INSERT INTO tool_calls (workspace, provider, session, agent, tool_use_id, tool, files, edit, at) VALUES ('/p/t','claude','turn','','old','Read','[]',0,11)", []).unwrap();
+}
+
+#[test]
+fn version_3_store_gains_call_ends_and_keeps_its_calls() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.sqlite3");
+    v3_store(&path, false);
+    let before = store::snapshot(&store::open_read(&path).unwrap(), 20).unwrap();
+    assert_eq!(before[0].calls.len(), 1, "a version 3 store is read with its calls");
+    assert_eq!(before[0].calls[0].ended_at, None);
+
+    let mut db = store::open(&path).unwrap();
+    let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 4);
+    claude(&mut db, json!({"hook_event_name":"PostToolUse","tool_use_id":"old","tool_name":"Read","tool_input":{},"tool_response":{}}), 15);
+    let after = store::snapshot(&store::open_read(&path).unwrap(), 20).unwrap();
+    assert_eq!(after[0].calls, [store::Call { tool: "Read".into(), files: vec![], failed: false, at: 11, ended_at: Some(15) }]);
+}
+
+#[test]
+fn an_upgrade_another_hook_already_made_is_a_no_op() {
+    // Two hooks read version 3 at once; the one that waited for the lock
+    // finds the column there.
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.sqlite3");
+    v3_store(&path, true);
+    let db = store::open(&path).unwrap();
+    let version: u32 = db.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+    assert_eq!(version, 4);
+    assert_eq!(store::snapshot(&db, 20).unwrap()[0].calls.len(), 1);
+    drop(db);
+    assert!(store::open(&path).is_ok(), "opening a version 4 store again changes nothing");
+}
+
+#[test]
+fn a_newer_store_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.sqlite3");
+    rusqlite::Connection::open(&path).unwrap().execute_batch("PRAGMA user_version=5;").unwrap();
+    assert!(store::open(&path).is_err());
+    assert!(store::open_read(&path).is_err());
+}
+
+#[test]
+fn a_call_ends_when_its_first_result_arrives() {
+    let mut db = store::open_memory().unwrap();
+    claude(&mut db, json!({"hook_event_name":"UserPromptSubmit","prompt":"go"}), 10);
+    bash(&mut db, "a", "pnpm test", true, 20);
+    claude(&mut db, json!({"hook_event_name":"PostToolUse","tool_use_id":"a","tool_name":"Bash","tool_input":{},"tool_response":{}}), 90);
+    bash(&mut db, "b", "false", false, 100);
+    claude(&mut db, json!({"hook_event_name":"PreToolUse","tool_use_id":"c","tool_name":"Bash","tool_input":{"command":"sleep 9"}}), 110);
+    let snapshot = store::snapshot(&db, 120).unwrap();
+    let ends: Vec<_> = snapshot[0].calls.iter().map(|c| (c.at, c.ended_at)).collect();
+    assert_eq!(ends, [(20, Some(21)), (100, Some(101)), (110, None)]);
+    let json = serde_json::to_string(&snapshot).unwrap();
+    assert!(json.contains(r#""at":20,"endedAt":21"#), "{json}");
+    assert!(json.contains(r#""at":110}"#), "an open call has no endedAt: {json}");
+}
+
+#[test]
+fn a_subagent_starts_its_own_session_and_keeps_its_kind() {
+    let mut db = store::open_memory().unwrap();
+    claude(&mut db, json!({"hook_event_name":"UserPromptSubmit","prompt":"go"}), 10);
+    send_fixture(&mut db, "claude-subagent-start.json", 12);
+    let snapshot = store::snapshot(&db, 13).unwrap();
+    let helper = snapshot.iter().find(|s| s.agent_id == "agent-explore-1").unwrap();
+    assert_eq!(helper.state, "running");
+    assert_eq!(helper.agent_type, "Explore");
+    assert_eq!(helper.transitions, log(&[("running", 12, "")]));
+    assert!(serde_json::to_string(helper).unwrap().contains(r#""agentType":"Explore""#));
+
+    // A later event without a kind keeps it; the main session has none.
+    let mut call = fixture("claude-subagent-start.json");
+    call["hook_event_name"] = json!("PreToolUse");
+    call["tool_use_id"] = json!("r");
+    call["tool_name"] = json!("Read");
+    call["tool_input"] = json!({"file_path":"/work/task/a.rs"});
+    call.as_object_mut().unwrap().remove("agent_type");
+    event::ingest(&mut db, "/p/t", "claude", &call, 14).unwrap();
+    let snapshot = store::snapshot(&db, 15).unwrap();
+    assert_eq!(snapshot.iter().find(|s| s.agent_id == "agent-explore-1").unwrap().agent_type, "Explore");
+    let parent = snapshot.iter().find(|s| s.agent_id.is_empty() && s.session_id == "turn").unwrap();
+    assert!(parent.agent_type.is_empty());
+    assert!(!serde_json::to_string(parent).unwrap().contains("agentType"));
+}
+
+#[test]
+fn a_subagent_start_without_an_agent_id_is_ignored() {
+    let mut db = store::open_memory().unwrap();
+    claude(&mut db, json!({"hook_event_name":"UserPromptSubmit","prompt":"go"}), 10);
+    claude(&mut db, json!({"hook_event_name":"Stop","last_assistant_message":"done"}), 11);
+    claude(&mut db, json!({"hook_event_name":"SubagentStart","agent_type":"Explore"}), 12);
+    let snapshot = store::snapshot(&db, 13).unwrap();
+    assert_eq!(snapshot.len(), 1);
+    assert_eq!(snapshot[0].state, "finished", "the parent is not restarted");
+    assert!(snapshot[0].agent_type.is_empty());
+}
+
+#[test]
+fn claude_hooks_register_subagent_start() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../integrations/agent-events/claude-code/plugins/workbranch-agent-events/hooks/hooks.json");
+    let hooks: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    assert_eq!(hooks["hooks"]["SubagentStart"], hooks["hooks"]["Stop"]);
 }

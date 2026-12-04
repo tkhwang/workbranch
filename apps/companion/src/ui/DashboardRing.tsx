@@ -738,9 +738,30 @@ function Pill({ ring, now }: { ring: RingModel; now: number }) {
 	);
 }
 
+/**
+ * What the ring's middle says, on one line: for the overview's timelines,
+ * which have no middle.
+ */
+export function middleLine(ring: RingModel, now: number): string {
+	const progress = ring.progress;
+	const todos =
+		progress === undefined ? [] : [`todos ${progress.done}/${progress.total}`];
+	if (ring.state === "waiting")
+		return [waitLabel(ring.waitReason), ...todos].filter(Boolean).join(" · ");
+	if (ring.state === "running")
+		return [
+			...todos,
+			...(ring.recentCalls > 0 ? [`${ring.recentCalls} calls · 30m`] : []),
+		].join(" · ");
+	return [
+		formatAgo(ring.since, now),
+		...(ring.summary === undefined ? [] : [summaryLine(ring.summary)]),
+	].join(" · ");
+}
+
 // Above the ring, what the task is and how it goes: the agent and state pill,
 // then the worktree branch and repo.
-function Title({
+export function RingTitle({
 	ring,
 	now,
 	number,
@@ -825,7 +846,7 @@ export function DashboardRing({
 			data-size={size}
 			data-state={ring.state}
 		>
-			<Title now={now} number={number} ring={ring} />
+			<RingTitle now={now} number={number} ring={ring} />
 			<Face now={now} ring={ring} size={size} />
 			{ringDescription(ring) === "" ? null : (
 				<p className="ring-sr">{ringDescription(ring)}</p>

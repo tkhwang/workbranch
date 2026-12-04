@@ -55,7 +55,7 @@ export function startDashboardNav(
 		if (press.repeat) return;
 		deps.setView(pressKey(deps.getView(), key, deps.getKeys()));
 	});
-	// Only the window with the keyboard leaves the overview.
+	// Only the window with the keyboard leaves the overview of rings.
 	const stopBlur = deps.onBlur(() => deps.setView(OVERVIEW));
 	// Rust closes the dashboard when an answer does not come, so a call that
 	// fails needs nothing more here.
