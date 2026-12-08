@@ -98,7 +98,7 @@ WORKBRANCH_COLOR=always workbranch help # enhanced display 강제
 
 알림은 기존 `<task>/.workbranch/notifications.jsonl`과 `noti add|list|clear`, `notiCount` 계약을 유지합니다.
 
-`workbranch remove <task>`는 task worktree, local task branch, known generated task-root state(`TASK-WORKBRANCH.md`, generated `AGENTS.md`, `.workbranch/`, `.workbranch.task`)를 제거합니다. 그 밖에 task root에 남은 항목은 `.omx/`, `.omc/`를 포함해 git으로 관리되지 않는 잔여물입니다. Normal remove는 남은 항목 이름을 출력하고, interactive shell에서는 task root 전체를 삭제할지 한 번 묻습니다. No/EOF는 task root를 보존합니다. `workbranch remove <task> --force`는 일반 safety preflight를 그대로 실행한 뒤 묻지 않고 task root를 삭제합니다.
+`workbranch remove <task>`는 task worktree, local task branch, known generated task-root state(`TASK-WORKBRANCH.md`, generated `AGENTS.md`, `.workbranch/`, `.workbranch.task`, 직접 만든 product agent 설정의 `docs/agents/` 링크)를 제거합니다. Product 설정 파일 자체는 남습니다. 그 밖에 task root에 남은 항목은 `.omx/`, `.omc/`를 포함해 git으로 관리되지 않는 잔여물입니다. Normal remove는 남은 항목 이름을 출력하고, interactive shell에서는 task root 전체를 삭제할지 한 번 묻습니다. No/EOF는 task root를 보존합니다. `workbranch remove <task> --force`는 일반 safety preflight를 그대로 실행한 뒤 묻지 않고 task root를 삭제합니다.
 
 ## Project health
 

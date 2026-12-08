@@ -186,7 +186,7 @@ Companion counts successfully loaded projects that contribute either task rows o
 
 ### Notifications and workspace guidance
 
-`workbranch add` creates generated `AGENTS.md`, `.workbranch.task` and the notification inbox outside repository worktrees. Generated guidance explains workspace/repository boundaries and contains no status-reporting protocol. `workbranch noti add|list|clear` remains available. Legacy brief data and guidance are removed by explicit agent-runtime migration; ordinary Git safety preflights remain unchanged.
+`workbranch add` creates generated `AGENTS.md`, `.workbranch.task` and the notification inbox outside repository worktrees. `add` and `checkout` also link each product agent config `<project>/docs/agents/*.md` into `<task>/docs/agents/` as a relative symlink without replacing existing entries, and `remove` deletes only those links. Generated guidance explains workspace/repository boundaries and contains no status-reporting protocol. `workbranch noti add|list|clear` remains available. Legacy brief data and guidance are removed by explicit agent-runtime migration; ordinary Git safety preflights remain unchanged.
 
 ### `workbranch status`
 
