@@ -326,6 +326,8 @@ main() {
   run_test test_checkout_links_product_agent_configs
   run_test test_remove_unlinks_product_agent_configs_and_keeps_source
   run_test test_remove_keeps_task_docs_but_drops_config_links
+  run_test test_add_skips_agent_configs_when_docs_is_a_repo
+  run_test test_remove_does_not_follow_symlinked_task_docs
   run_test test_prune_removes_only_fully_merged_tasks
   run_test test_prune_skips_dirty_merged_task
   run_test test_prune_reports_partial_and_stale_task_skips

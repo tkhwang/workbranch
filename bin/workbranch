@@ -1423,8 +1423,21 @@ product_agent_configs_dir() { printf '%s/docs/agents' "$PROJECT_ROOT"; }
 task_agent_configs_dir() { printf '%s/%s/docs/agents' "$PROJECT_ROOT" "$1"; }
 task_agent_config_link_target() { printf '../../../docs/agents/%s' "$1"; }
 
+# A repo named `docs` owns <task>/docs as its worktree; configs must never be
+# placed inside a repo, so such products get no task links.
+task_docs_is_repo_path() { repo_index_by_name docs >/dev/null; }
+
+# Following a symlinked <task>/docs or <task>/docs/agents would touch paths
+# outside the task, so link and cleanup only work through real directories.
+task_agent_configs_path_is_task_owned() {
+  local docs_dir
+  docs_dir="$PROJECT_ROOT/$1/docs"
+  [ ! -L "$docs_dir" ] && [ ! -L "$docs_dir/agents" ]
+}
+
 product_agent_config_names() {
   local source_dir path
+  task_docs_is_repo_path && return 0
   source_dir=$(product_agent_configs_dir)
   [ -d "$source_dir" ] || return 0
   for path in "$source_dir"/*.md; do
@@ -1436,6 +1449,7 @@ product_agent_config_names() {
 link_task_agent_configs() {
   local task target_dir name link
   task=$1
+  task_agent_configs_path_is_task_owned "$task" || return 0
   target_dir=$(task_agent_configs_dir "$task")
   while IFS= read -r name; do
     [ -n "$name" ] || continue
@@ -1454,6 +1468,8 @@ EOF_NAMES
 unlink_task_agent_configs() {
   local task target_dir path name
   task=$1
+  task_docs_is_repo_path && return 0
+  task_agent_configs_path_is_task_owned "$task" || return 0
   target_dir=$(task_agent_configs_dir "$task")
   [ -d "$target_dir" ] || return 0
   for path in "$target_dir"/*.md; do

@@ -97,3 +97,39 @@ test_remove_keeps_task_docs_but_drops_config_links() {
   assert_not_exists "$project/login"
   assert_file "$project/docs/agents/tk-workflow.md"
 }
+
+test_add_skips_agent_configs_when_docs_is_a_repo() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  docs_remote=$(make_repo docs)
+  printf 'REPO docs %s master\n' "$docs_remote" >> "$project/.workbranch.config"
+  cd "$project" || return 1
+  run_expect_success "$WORKBRANCH" init >/dev/null
+  write_product_agent_config "$project"
+
+  run_expect_success "$WORKBRANCH" add login >/dev/null
+
+  assert_branch "$project/login/docs" "feature/login"
+  assert_not_exists "$project/login/docs/agents"
+  assert_not_contains "$(cat "$project/login/AGENTS.md")" "Agent skill configs"
+
+  run_expect_success "$WORKBRANCH" remove login --force >/dev/null
+  assert_not_exists "$project/login"
+  assert_file "$project/docs/agents/tk-workflow.md"
+}
+
+test_remove_does_not_follow_symlinked_task_docs() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  run_expect_success "$WORKBRANCH" init >/dev/null
+  write_product_agent_config "$project"
+  run_expect_success "$WORKBRANCH" add one >/dev/null
+  run_expect_success "$WORKBRANCH" add two >/dev/null
+  rm -rf "$project/one/docs"
+  ln -s ../two/docs "$project/one/docs"
+
+  run_expect_success "$WORKBRANCH" remove one >/dev/null
+
+  assert_agent_config_link "$project/two"
+}
