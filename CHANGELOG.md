@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.46.0](https://github.com/tkhwang/workbranch/compare/v2.45.0...v2.46.0) (2026-12-08)
+
+
+### Features
+
+* **cli:** product agent 설정을 task 폴더에 링크하기 ([e07f5c1](https://github.com/tkhwang/workbranch/commit/e07f5c11a762834167849922f8049ce44f2453ac))
+* **cli:** product agent 설정을 task 폴더에 링크하기 ([4731ff4](https://github.com/tkhwang/workbranch/commit/4731ff45c6b8fcec59f7693546693d4906c3b692))
+
+
+### Bug Fixes
+
+* **cli:** PR [#291](https://github.com/tkhwang/workbranch/issues/291) 리뷰 지적 반영하기 ([e7f685e](https://github.com/tkhwang/workbranch/commit/e7f685e01b4228a1228b6d6ec8effa96e3cbcf42))
+
 ## [2.45.0](https://github.com/tkhwang/workbranch/compare/v2.44.0...v2.45.0) (2026-12-04)
 
 
