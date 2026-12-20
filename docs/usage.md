@@ -8,7 +8,7 @@ Core workbranch commands are supported on macOS, Linux, and WSL. Tool app launch
 
 Supported everywhere: Git/worktree commands, `path`, `list`, `memo`, `noti`, `status`, `config`, `init`, and generated CLI distribution checks.
 
-macOS-only: `finder`, `ide`, `terminal`, `config ide`, and `config terminal`. On Linux/WSL, full `workbranch config` and `workbranch init` stay available and skip tool app prompts.
+macOS-only: `finder`, `ide`, and `config ide`. On Linux/WSL, full `workbranch config` and `workbranch init` stay available and skip the IDE prompt.
 
 ## Common commands
 
@@ -20,7 +20,6 @@ macOS-only: `finder`, `ide`, `terminal`, `config ide`, and `config terminal`. On
 | `workbranch config`                      | Edit project settings, base branches, tool commands, and repo setup commands |
 | `workbranch config base`                 | Update only base branch settings and checkout base worktrees                 |
 | `workbranch config ide`                  | Update only the configured IDE command                                       |
-| `workbranch config terminal`             | Update only the configured terminal command                                  |
 | `workbranch add [<task>] [--from <ref>]` | Create a task workspace                                                      |
 | `workbranch checkout <branch> [<task>]`  | Create a task workspace on a branch that already exists on origin            |
 | `workbranch list [--json]`               | Show repos and task workspaces; `--json` emits the companion-facing contract |
@@ -64,7 +63,6 @@ macOS-only: `finder`, `ide`, `terminal`, `config ide`, and `config terminal`. On
 | `workbranch path <task>`     | Print a task workspace or repo path                 |
 | `workbranch finder <task>`   | Open the task workspace folder in Finder            |
 | `workbranch ide <task>`      | Open task repo worktrees in the configured IDE      |
-| `workbranch terminal <task>` | Open the task root in the configured terminal       |
 
 ### Other
 
@@ -123,11 +121,10 @@ workbranch completion fish > ~/.config/fish/completions/workbranch.fish
 
 ## Opening task workspaces
 
-Configure one IDE and one terminal command for the project:
+Configure one IDE command for the project:
 
 ```bash
 workbranch config ide
-workbranch config terminal
 ```
 
 Then open task surfaces:
@@ -135,10 +132,9 @@ Then open task surfaces:
 ```bash
 workbranch finder login      # task root in Finder
 workbranch ide login         # repo worktrees in the IDE
-workbranch terminal login    # task root in the terminal
 ```
 
-Built-in macOS IDE presets open each repo path in a separate IDE window for VS Code-like apps. The config directive is `IDE <command>`; preset order is Cursor, Antigravity, Windsurf, Zed, Sublime Text, Xcode, VS Code, then Tern. For the VS Code-like presets (Cursor, Antigravity, Windsurf, VS Code), `workbranch ide` runs the CLI bundled inside the installed app (`<App>.app/Contents/Resources/app/bin/<cli>`, looked up under `/Applications` and then `~/Applications`) as `<cli> --new-window <repo-path>`. When that IDE is already running, `open -a <App>.app` then brings it to the front once the CLI's short-lived helper instance has exited, because that helper hands macOS focus back to the caller and focusing a repo window that is already the IDE's key window does not bring the app forward on its own. A repo that is already open is focused in its existing window and the IDE comes to the front; a repo that is not open gets a new window; an IDE that is not running is launched. This path waits for the bundled CLI and confirms the activation, so `workbranch ide` takes roughly three to four seconds per repo before it returns; the repo window itself appears within about a second. When the bundled CLI is not found or not executable, the configured `open -na ... --args --new-window` command runs instead. Existing `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, or `IDE open -a Windsurf` command shapes are normalized the same way. The Zed preset stores `open -na Zed`; at launch time `workbranch ide` runs Zed's bundled CLI (`Zed.app/Contents/MacOS/cli --classic <repo-path>`) once per repo, so each repo of a multi-repo task opens in its own Zed window and a repo that is already open as a Zed project root has its window focused; a Zed window opened at the task root does not count, so the repo still opens in its own window. `--classic` is hidden from `zed --help` but accepted by Zed's CLI (verified with Zed 1.23.2). Without `--classic`, Zed may add folders to the current window's sidebar or ask how to open them; `open -na Zed` per repo kept only the first repo. When the bundled CLI is not found, the configured `open -na Zed` command runs. The Tern preset stores `open -a Tern`, which adds a tab in each repo path to the running Tern window instead of starting another Tern instance.
+Built-in macOS IDE presets open each repo path in a separate IDE window for VS Code-like apps. The config directive is `IDE <command>`; preset order is Cursor, Antigravity, Windsurf, Zed, Sublime Text, Xcode, VS Code, Tern, then Winc. For the VS Code-like presets (Cursor, Antigravity, Windsurf, VS Code), `workbranch ide` runs the CLI bundled inside the installed app (`<App>.app/Contents/Resources/app/bin/<cli>`, looked up under `/Applications` and then `~/Applications`) as `<cli> --new-window <repo-path>`. When that IDE is already running, `open -a <App>.app` then brings it to the front once the CLI's short-lived helper instance has exited, because that helper hands macOS focus back to the caller and focusing a repo window that is already the IDE's key window does not bring the app forward on its own. A repo that is already open is focused in its existing window and the IDE comes to the front; a repo that is not open gets a new window; an IDE that is not running is launched. This path waits for the bundled CLI and confirms the activation, so `workbranch ide` takes roughly three to four seconds per repo before it returns; the repo window itself appears within about a second. When the bundled CLI is not found or not executable, the configured `open -na ... --args --new-window` command runs instead. Existing `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, or `IDE open -a Windsurf` command shapes are normalized the same way. The Zed preset stores `open -na Zed`; at launch time `workbranch ide` runs Zed's bundled CLI (`Zed.app/Contents/MacOS/cli --classic <repo-path>`) once per repo, so each repo of a multi-repo task opens in its own Zed window and a repo that is already open as a Zed project root has its window focused; a Zed window opened at the task root does not count, so the repo still opens in its own window. `--classic` is hidden from `zed --help` but accepted by Zed's CLI (verified with Zed 1.23.2). Without `--classic`, Zed may add folders to the current window's sidebar or ask how to open them; `open -na Zed` per repo kept only the first repo. When the bundled CLI is not found, the configured `open -na Zed` command runs. The Tern preset stores `open -a Tern`, which adds a tab in each repo path to the running Tern window instead of starting another Tern instance. The [Winc](https://winc.si/) preset stores `open -a Winc`: each repo opens in its own Winc window, and a repo that is already open has its window focused. It does not use the `winc` command, because that is the app itself and does not return when Winc is not running yet.
 
 The CLI leaves window placement to the IDE, and Zed reopens a project's window where it last was, or else where its last window was, often on another display. With Settings › General › IDE Windows › Open on Companion's screen switched on, each window that Zed, VS Code, Cursor or Antigravity IDE opens for the Companion's IDE action moves onto the screen the Companion is on, centered at its own size and shrunk to fit; a repo window that was already open is only focused where it is. The switch is off by default. Moving another app's window needs the macOS Accessibility permission, so switching it on shows macOS's permission prompt, and while the permission is missing Settings offers a button that opens Privacy & Security › Accessibility in System Settings. Until both are on, the IDE places its windows itself.
 
@@ -146,7 +142,6 @@ Limit to one repo when needed:
 
 ```bash
 workbranch ide login --repo frontend
-workbranch terminal login --repo backend
 ```
 
 Print full paths for scripting:
@@ -156,18 +151,22 @@ workbranch path login
 workbranch path login --repo frontend
 ```
 
-`workbranch ide <task>` runs repo-by-repo. `workbranch terminal <task>` opens the task root once so an agent can see `AGENTS.md`, and all repos. Use `--repo` when you intentionally want either launcher scoped to one repo.
+`workbranch ide <task>` runs repo-by-repo. Use `--repo` to open only one repo.
+
+workbranch no longer launches a terminal app. A `TERMINAL` line in an older config is ignored, and the next config write drops it. Use `cd "$(workbranch path <task>)"` to go to the task root.
 
 ## Setup commands
 
 `workbranch config` can store a setup command per repo. When you run `workbranch add <task>`, each setup command runs inside `<task>/<repo>`.
 
-When `workbranch init` or `workbranch config` asks about a repo that has no setup command yet, it offers two presets labeled by stack, `[typescript] pnpm install` and `[python] uv sync` for Python projects managed by [uv](https://docs.astral.sh/uv/), and picks the default from the lockfiles in the repo's root:
+When `workbranch init` or `workbranch config` asks about a repo that has no setup command yet, it offers three presets labeled by stack, `[typescript] pnpm install`, `[typescript] bun install`, and `[python] uv sync` for Python projects managed by [uv](https://docs.astral.sh/uv/), and picks the default from the lockfiles in the repo's root:
 
 - `pnpm-lock.yaml`: `pnpm install`
+- `bun.lock` or `bun.lockb`: `bun install`
 - `uv.lock`: `uv sync`
-- both: `pnpm install && uv sync`
-- neither: no setup command
+- a TypeScript lockfile and `uv.lock`: both commands, such as `bun install && uv sync`
+- pnpm and Bun lockfiles together: `pnpm install`
+- none of these: no setup command
 
 `workbranch init` asks right after cloning, so it can look at those files. Because the command runs inside each task repo, every task gets its own `node_modules` or `.venv`. Type any other command to save it instead.
 

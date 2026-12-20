@@ -45,7 +45,7 @@
 - User jobs:
   - Check what is currently in progress.
   - See which repo/branch is dirty.
-  - Open task in IDE/terminal/Finder.
+  - Open task in IDE/Finder.
   - Find the workspace requiring a response and inspect the matching session.
 - Key contexts of use: quick menu bar glance while coding, before switching tasks, during AI-agent execution.
 
@@ -55,7 +55,7 @@
 - Content hierarchy:
   1. Compact global inventory (`projects · tasks`) and three icon-only controls: open dashboard, update check and quit. Opening the window from the tray refreshes everything, so there is no manual refresh control.
   2. Active view content.
-  3. Main view: a Claude | Codex usage summary (limits plus 14-day tokens), runtime session counts, a `내 응답 대기 | 실행 중 | 턴 종료 · 검토` kanban board, then a `WORKSPACES` inventory for session-less, unknown and inactive tasks. Every card shows IDE/Terminal/Finder launchers and repo/branch Git facts without expanding; expanding adds last commits and session request/activity/response excerpts. Base repositories remain in a supporting disclosure.
+  3. Main view: a Claude | Codex usage summary (limits plus 14-day tokens), runtime session counts, a `내 응답 대기 | 실행 중 | 턴 종료 · 검토` kanban board, then a `WORKSPACES` inventory for session-less, unknown and inactive tasks. Every card shows IDE/Finder launchers and repo/branch Git facts without expanding; expanding adds last commits and session request/activity/response excerpts. Base repositories remain in a supporting disclosure.
   4. Usage view: per-agent limits and today's token mix, one daily chart with both agents on a shared scale, and a last-7-days table.
   5. Settings view: five category tabs, each one numbered page. `01 · General` opens with a Status group (the check's outcome with the one apply button, then CLI and Companion versions in the order the update runs, the update log, and a one-line CLI/agent connection summary linking to Connections), then launch-at-login and Live Claude Limits; `02 · Connections` CLI install and agent connections, right after General because the other features build on it; `03 · Menu Bar` the tray title items and percent basis; `04 · Screen Saver` the switch and `Show now`, which opens the interactive dashboard; `05 · Appearance` agent theme, font, text size and a live preview.
   6. Screen-reader live status in the agent shell; routine `Updated`/`Ready` text stays out of the visible header.
@@ -72,7 +72,7 @@
 - Spacing/layout rhythm: compact terminal rhythm, 8px grid, row-first grouping, prompt markers, and thin rules. Main, Usage, and Settings use the same expanded agent header so switching tabs does not shift the content vertically.
 - Shape/radius/elevation: 6px agent headers, 8px runtime task corners, 6px session panels, neutral tonal separation and thin borders. No card lift or decorative gradient.
 - Motion: 120ms press/reveal feedback, plus a spinner on the button of a running action; respect reduced motion.
-- Imagery/iconography: compact state dots with text labels. Use existing IDE/Terminal/Finder icons on the first line of every runtime card; no decorative illustrations or task-complete checkmarks.
+- Imagery/iconography: compact state dots with text labels. Use existing IDE/Finder icons on the first line of every runtime card; no decorative illustrations or task-complete checkmarks.
 
 ## Components
 - Existing components to reuse: action buttons, `TerminalPanel`, `PromptLine`, `StatusToken`, `ProviderIcon`, and settings preference controls.
@@ -122,7 +122,7 @@
 - Success: routine `Updated` / `Action complete` messages are not shown as a visible top-line chip; they remain available to assistive tech.
 - Disabled: every disabled button has muted text (`--faint`, 0.55 opacity) and no press transform, so an unavailable action never looks clickable.
 - Pending: a long-running action (CLI install/update/repair, agent connect/disconnect, update check/apply, runtime migration) keeps its own button with `aria-busy`, a small ring spinner and a `… 중…` label at full text color while sibling actions wait muted. Reduced motion stops the spinner; the label still reports progress.
-- Runtime card selection: pointer single click or native activation selects the task in place and toggles its details. Pointer double-click opens the configured IDE target only for repo-bearing tasks and leaves the disclosure as it was; keyboard users use the IDE launcher button. Repo-less tasks expose `NO REPOSITORIES`, disabled IDE, and enabled Terminal/Finder actions. Selection no longer synchronizes to a second surface or calls `scrollIntoView`.
+- Runtime card selection: pointer single click or native activation selects the task in place and toggles its details. Pointer double-click opens the configured IDE target only for repo-bearing tasks and leaves the disclosure as it was; keyboard users use the IDE launcher button. Repo-less tasks expose `NO REPOSITORIES`, disabled IDE, and an enabled Finder action. Selection no longer synchronizes to a second surface or calls `scrollIntoView`.
 - Repo note editing: each repo/branch exposes one edit button. Opening autofocuses the textarea; command/control-enter saves, Escape cancels and restores the prior value, blur saves, and saving blank text removes the key. Notes persist in `companion-notes.json` under `repo:branch` and survive task/worktree removal.
 - Usage freshness: the snapshot reloads every 60 seconds and whenever the window opens. Each agent shows its limits' observation age; a 5h reading older than one hour or a weekly reading older than six hours is stale: its bar and percentage dim and the age turns `--notify`. Read failures keep the last good snapshot on screen with the error below it. Token totals include cache reads (ccusage-compatible) and the detail view breaks out input, output, cache read and cache write.
 - Theme selection: Settings is the only visible theme switch surface. Selection applies to every view immediately and persists through the existing preference store. Unsupported and legacy theme values migrate to Claude Code.
@@ -131,7 +131,7 @@
 ## Content voice
 - Tone: terse, operational, developer-native.
 - Terminology: task, stage, status, project, repo, branch, dirty.
-- Microcopy rules: task actions use icon-only IDE/Terminal/Finder controls with accessible names and tooltips rather than visible text. Omit `Copy`/`Memo`/`Noti`/`Clear` row vocabulary because those companion actions are removed, not hidden.
+- Microcopy rules: task actions use icon-only IDE/Finder controls with accessible names and tooltips rather than visible text. Omit `Copy`/`Memo`/`Noti`/`Clear` row vocabulary because those companion actions are removed, not hidden.
 
 ## Implementation constraints
 - Framework/styling system: React 18 + plain CSS. Adapt the structure and accessibility behavior of the Brainless Claude and Codex components into local reusable primitives. Do not add Tailwind, shadcn, or a new runtime package.
@@ -148,6 +148,7 @@
 
 
 ## Direction revision
+- 2026-12-20 (terminal launcher removed): Task cards drop the Terminal launcher and keep IDE and Finder, because the CLI no longer stores or runs a terminal command. The launcher row is two equal columns.
 - 2026-10-21 (dashboard timeline): The lock-screen dashboard replaces its three kanban columns with a timeline of the same tasks, drawn from a new runtime transition log (database version 2, snapshot fields `transitions` and `totals`). The question it answers changed from "what is each task saying" to "who is doing what, and where did the work wait on me"; the header leads with the active total and counts in flow order. Session text no longer appears on the lock screen.
 - 2026-10-21 (Flat UI US palette): Both fixed-dark themes move to the Flat UI Colors "US" palette with shared Dracula Orchid surfaces. Waiting and finished no longer read as two warm oranges (Orangeville vs Bright Yarrow), notify leaves the yellow family for Pico-8 Pink, and the Claude accent becomes Electron Blue because `#cd694a` sat next to the waiting orange. Supersedes the 2026-07-24 warm-graphite Claude surfaces.
 - 2026-10-05 (runtime kanban, 0061): Main renders hook runtime state as `내 응답 대기 | 실행 중 | 턴 종료 · 검토` kanban columns (BITL-style waiting/running/needs-review) in an 860px default window, stacking as lanes below 720px of board width. IDE/Terminal/Finder launchers and repo/branch facts move from the disclosure to every card's always-visible area because task-level IDE launch is a primary job. Session-less, unknown and inactive tasks stay launchable in a `WORKSPACES` inventory. Supersedes 0060's single-column, launchers-in-details placement.

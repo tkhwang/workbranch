@@ -33,7 +33,6 @@ PROJECT_NAME fullstack
 MAIN_WORKTREES_DIR _base
 BRANCH_PREFIX feature
 IDE open -na Cursor --args --new-window
-TERMINAL open -a Warp
 TASK_SETUP sh scripts/workbranch-setup.sh
 
 REPO frontend git@github.com:example/frontend.git master
@@ -47,7 +46,6 @@ Format:
 
 ```text
 IDE <command>
-TERMINAL <command>
 TASK_SETUP <command>
 REPO <name> <git-url> <base-repo-branch>
 REPO_SETUP <repo> <command>
@@ -60,15 +58,15 @@ Rules:
 - `BRANCH_PREFIX` is retained for compatibility with explicit task keys that do not use the conventional `type-detail` form. New interactive setup does not ask for it; config writing keeps `BRANCH_PREFIX feature` as an internal compatibility default.
 - `PREFERRED_LANGUAGE` is obsolete. Older configs that still contain it load without error, the value is ignored, and the next config write drops the line. Generated task guidance is always English.
 - `IDE` is optional. It stores one project-level IDE launch command text after the directive.
-- `TERMINAL` is optional. It stores one project-level terminal launch command text after the directive.
+- `TERMINAL` is obsolete. Older configs that still contain it load without error, the value is ignored, and the next config write drops the line.
 - `TASK_SETUP` is optional. It stores one project-level command text after the directive.
 - `REPO` requires name, URL, and base repo branch.
 - `REPO_SETUP` is optional. It references an existing repo name and stores one repo-level command text after the repo name.
 - Repo names must be unique safe names.
 - Git URLs and branch names must be non-empty and contain no whitespace.
-- Config values are split on whitespace except `IDE`, `TERMINAL`, `TASK_SETUP`, and `REPO_SETUP`, which preserve command text.
+- Config values are split on whitespace except `IDE`, `TASK_SETUP`, and `REPO_SETUP`, which preserve command text.
 - The file is not a shell script.
-- Safety: `.workbranch.config` is trusted project configuration. Running `workbranch add <task>` executes configured setup commands with `sh -c`; running `workbranch ide <task>` or `workbranch terminal <task>` executes configured tool commands with the resolved path appended. Review configs from untrusted projects before running those commands.
+- Safety: `.workbranch.config` is trusted project configuration. Running `workbranch add <task>` executes configured setup commands with `sh -c`; running `workbranch ide <task>` executes the configured IDE command with the resolved path appended. Review configs from untrusted projects before running those commands.
 
 ## Branch names
 
@@ -106,11 +104,11 @@ Git operation internals are defined in [`docs/git-operations.md`](../git-operati
 
 Create or update config without cloning repos.
 
-If `.workbranch.config` or legacy `.tasktree.config` / `.monotree.config` already exists in the current project, load it, then prompt for the project name, main worktrees directory, IDE command, terminal command, each repo's base branch, and each repo-level setup command. Press Enter to keep the current value. Type `--clear` at a tool or repo setup prompt to remove that command. For a repo without a setup command, the setup prompt takes its default from the lockfiles in `_base/<repo>`, as described under `workbranch init`.
+If `.workbranch.config` or legacy `.tasktree.config` / `.monotree.config` already exists in the current project, load it, then prompt for the project name, main worktrees directory, IDE command, each repo's base branch, and each repo-level setup command. Press Enter to keep the current value. Type `--clear` at a tool or repo setup prompt to remove that command. For a repo without a setup command, the setup prompt takes its default from the lockfiles in `_base/<repo>`, as described under `workbranch init`.
 
 Changing a repo base branch in the full `workbranch config` flow updates config and, for existing `_base/<repo>` worktrees, fetches `origin`, checks out the selected base branch, and pulls it with `--ff-only`. `workbranch config` does not clone, move, or rename existing worktrees. Existing `BRANCH_PREFIX` values are preserved silently; it is no longer an interactive setting. Changing `MAIN_WORKTREES_DIR` is allowed only before base worktrees exist. Once matching base worktrees exist, `workbranch config` rejects that change.
 
-Existing project-level `TASK_SETUP` values remain supported for `workbranch add` and are preserved by `workbranch config` unless another explicit flow clears or migrates them. `workbranch config ide` and `workbranch config terminal` update only the matching tool command.
+Existing project-level `TASK_SETUP` values remain supported for `workbranch add` and are preserved by `workbranch config` unless another explicit flow clears or migrates them. `workbranch config ide` updates only the IDE command.
 
 When a base branch changes after repos are cloned, `workbranch config` preflights each existing base worktree for a clean state and no rebase in progress before changing checkout state. Missing base worktrees are still handled by later `workbranch init`.
 
@@ -128,8 +126,8 @@ If no config exists, run interactive config setup:
 2. Ask for project name, default `fullstack`.
 3. Ask for main worktrees directory, default `_base`.
 4. Explain that new tasks are created with `workbranch add`, which asks for task type and detail name, derives folder `type-detail`, then suggests each repo's task branch from that repo's configured base branch.
-5. Ask for one or more repos: name, Git URL and base branch for this repo. For config-only setup, also ask for an optional repo-level setup command here; no repo is cloned yet, so its default is `3) no setup command`. `workbranch init` asks for setup commands after cloning instead.
-6. For config-only setup, ask for optional IDE and terminal commands from presets or custom input.
+5. Ask for one or more repos: name, Git URL and base branch for this repo. For config-only setup, also ask for an optional repo-level setup command here; no repo is cloned yet, so its default is `4) no setup command`. `workbranch init` asks for setup commands after cloning instead.
+6. For config-only setup, ask for an optional IDE command from presets or custom input.
 7. Write `.workbranch.config` with `BRANCH_PREFIX feature` retained as a compatibility default.
 
 ### `workbranch init`
@@ -137,7 +135,7 @@ If no config exists, run interactive config setup:
 Initialize main worktrees from config.
 
 - If `.workbranch.config` exists in the current directory, read it and clone each repo into `_base/<repo>` on its base repo branch. Legacy `.tasktree.config` / `.monotree.config` are also accepted by `workbranch init` and can be rewritten with `workbranch config`.
-- If `.workbranch.config` does not exist, run interactive setup, then clone repos. After successful cloning from this interactive setup, ask for each repo's setup command and rewrite `.workbranch.config`. The setup prompt labels each preset with its stack, `1) [typescript] pnpm install`, `2) [python] uv sync` and `3) no setup command`, saves any other input as a custom command, and takes its default from the lockfiles in `_base/<repo>`: `pnpm-lock.yaml` selects `1`, `uv.lock` selects `2`, both select `pnpm install && uv sync`, and neither selects `3`. EOF at a setup prompt skips only the remaining setup questions and keeps the project and the answers given so far; as after EOF at the first-task prompt, the later prompts still follow. Then ask whether to add the first task. Accepting enters the same task creation flow as `workbranch add`; EOF or a declined answer leaves the initialized project without creating a task. After the first-task prompt or task creation finishes, ask for optional IDE and terminal commands from presets or custom input and rewrite `.workbranch.config` with those settings.
+- If `.workbranch.config` does not exist, run interactive setup, then clone repos. After successful cloning from this interactive setup, ask for each repo's setup command and rewrite `.workbranch.config`. The setup prompt labels each preset with its stack, `1) [typescript] pnpm install`, `2) [typescript] bun install`, `3) [python] uv sync` and `4) no setup command`, saves any other input as a custom command, and takes its default from the lockfiles in `_base/<repo>`: `pnpm-lock.yaml` selects `1`, `bun.lock` or `bun.lockb` selects `2` unless `pnpm-lock.yaml` is also present, `uv.lock` selects `3`, a TypeScript lockfile together with `uv.lock` selects both commands joined with `&&`, and none of them selects `4`. EOF at a setup prompt skips only the remaining setup questions and keeps the project and the answers given so far; as after EOF at the first-task prompt, the later prompts still follow. Then ask whether to add the first task. Accepting enters the same task creation flow as `workbranch add`; EOF or a declined answer leaves the initialized project without creating a task. After the first-task prompt or task creation finishes, ask for an optional IDE command from presets or custom input and rewrite `.workbranch.config` with it.
 - If cloning fails, remove paths created by the failed command.
 
 ### `workbranch path <task>`
@@ -154,13 +152,13 @@ Examples in this spec show the plain output shape. Enhanced terminal output may 
 
 Core commands support macOS, Linux, and WSL. Operational commands fail on unsupported platforms before project parsing with `unsupported platform: <platform>; workbranch supports macOS, Linux, and WSL`. `help` and `version` remain available on unsupported platforms.
 
-Tool app launcher commands are macOS-only: `finder`, `ide`, and `terminal`. Tool-specific config commands are also macOS-only: `config ide` and `config terminal`. Full `config` and `init` remain available on Linux/WSL and skip tool app prompts.
+Tool app launcher commands are macOS-only: `finder` and `ide`. `config ide` is also macOS-only. Full `config` and `init` remain available on Linux/WSL and skip the IDE prompt.
 
-### `workbranch finder <task>` / `workbranch ide <task>` / `workbranch terminal <task>`
+### `workbranch finder <task>` / `workbranch ide <task>`
 
-`finder` opens the task root folder by default and one repo folder with `--repo <repo>`. `ide` runs the configured command once per matching task repo worktree by default. `terminal` opens the task root once by default so agent sessions can see `AGENTS.md`, and every repo. With `--repo <repo>`, both `ide` and `terminal` run only for that repo and append the resolved repo path as the final argument. Tool launchers do not modify repositories.
+`finder` opens the task root folder by default and one repo folder with `--repo <repo>`. `ide` runs the configured command once per matching task repo worktree by default. With `--repo <repo>`, `ide` runs only for that repo and appends the resolved repo path as the final argument. Tool launchers do not modify repositories.
 
-Built-in macOS IDE app presets store `open -na <App> --args --new-window` for VS Code-like apps so each matching repo path opens in a separate IDE window instead of being folded into an existing workspace. `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, and `IDE open -a Windsurf` are normalized to the matching `open -na ... --args --new-window` command at launch time. At launch time the VS Code-family presets (Cursor, Antigravity IDE, Windsurf, Visual Studio Code) prefer the CLI bundled in the installed app (`<App>.app/Contents/Resources/app/bin/<cli> --new-window <repo-path>`, found under `/Applications` or `~/Applications`) so an already-open repo window is focused, and activate an already-running IDE with `open -a <App>.app` after the CLI's helper instance exits; the stored `open -na` command runs only when no bundled CLI is found. See `docs/usage.md` and `docs/plans/0058-ide-launcher-focus-existing-window-bundled-cli.md`. The Zed preset (`open -na Zed`) runs Zed's bundled CLI as `Zed.app/Contents/MacOS/cli --classic <repo-path>` once per task repo, so each repo opens in its own Zed window (a window whose project root is that repo is focused; a window opened at the task root does not match). `--classic` is hidden from `zed --help` but accepted by Zed's CLI (verified with Zed 1.23.2); the stored `open -na Zed` command runs only when no bundled CLI is found. Tern (`open -a Tern`) is preset 8 and opens each repo path as a tab in the running Tern window; custom command and clear follow as 9 and 10.
+Built-in macOS IDE app presets store `open -na <App> --args --new-window` for VS Code-like apps so each matching repo path opens in a separate IDE window instead of being folded into an existing workspace. `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, and `IDE open -a Windsurf` are normalized to the matching `open -na ... --args --new-window` command at launch time. At launch time the VS Code-family presets (Cursor, Antigravity IDE, Windsurf, Visual Studio Code) prefer the CLI bundled in the installed app (`<App>.app/Contents/Resources/app/bin/<cli> --new-window <repo-path>`, found under `/Applications` or `~/Applications`) so an already-open repo window is focused, and activate an already-running IDE with `open -a <App>.app` after the CLI's helper instance exits; the stored `open -na` command runs only when no bundled CLI is found. See `docs/usage.md` and `docs/plans/0058-ide-launcher-focus-existing-window-bundled-cli.md`. The Zed preset (`open -na Zed`) runs Zed's bundled CLI as `Zed.app/Contents/MacOS/cli --classic <repo-path>` once per task repo, so each repo opens in its own Zed window (a window whose project root is that repo is focused; a window opened at the task root does not match). `--classic` is hidden from `zed --help` but accepted by Zed's CLI (verified with Zed 1.23.2); the stored `open -na Zed` command runs only when no bundled CLI is found. Tern (`open -a Tern`) is preset 8 and opens each repo path as a tab in the running Tern window; Winc (`open -a Winc`) is preset 9 and opens each repo path in its own Winc window; custom command and clear follow as 10 and 11.
 
 ### `workbranch list` / `workbranch list --json`
 

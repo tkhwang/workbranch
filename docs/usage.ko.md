@@ -8,7 +8,7 @@
 
 공통 지원: Git/worktree 명령, `path`, `list`, `memo`, `noti`, `status`, `config`, `init`, generated CLI 검증.
 
-macOS 전용: `finder`, `ide`, `terminal`, `config ide`, `config terminal`. Linux/WSL에서 전체 `workbranch config`와 `workbranch init`은 계속 사용할 수 있으며 tool app prompt를 건너뜁니다.
+macOS 전용: `finder`, `ide`, `config ide`. Linux/WSL에서 전체 `workbranch config`와 `workbranch init`은 계속 사용할 수 있으며 IDE prompt를 건너뜁니다.
 
 ## 주요 명령어
 
@@ -20,7 +20,6 @@ macOS 전용: `finder`, `ide`, `terminal`, `config ide`, `config terminal`. Linu
 | `workbranch config`                      | project 설정, base branch, tool command, repo setup command 수정   |
 | `workbranch config base`                 | base branch 설정만 수정하고 base worktree checkout                 |
 | `workbranch config ide`                  | IDE 명령만 수정                                                    |
-| `workbranch config terminal`             | terminal 명령만 수정                                               |
 | `workbranch add [<task>] [--from <ref>]` | task workspace 생성                                                |
 | `workbranch checkout <branch> [<task>]`  | origin에 이미 있는 branch로 task workspace 생성                    |
 | `workbranch list [--json]`               | repo와 task workspace 목록 확인; `--json`은 companion용 contract 출력 |
@@ -64,7 +63,6 @@ macOS 전용: `finder`, `ide`, `terminal`, `config ide`, `config terminal`. Linu
 | `workbranch path <task>`     | task workspace 또는 repo 경로 출력        |
 | `workbranch finder <task>`   | Finder로 task workspace folder 열기       |
 | `workbranch ide <task>`      | 설정된 IDE로 task repo worktree 열기      |
-| `workbranch terminal <task>` | 설정된 terminal로 task root 열기          |
 
 ### Other
 
@@ -123,11 +121,10 @@ workbranch completion fish > ~/.config/fish/completions/workbranch.fish
 
 ## 작업 workspace 열기
 
-프로젝트에서 공통으로 사용할 IDE/terminal 명령을 설정합니다.
+프로젝트에서 공통으로 사용할 IDE 명령을 설정합니다.
 
 ```bash
 workbranch config ide
-workbranch config terminal
 ```
 
 Task surface를 엽니다.
@@ -135,10 +132,9 @@ Task surface를 엽니다.
 ```bash
 workbranch finder login      # Finder로 task root 열기
 workbranch ide login         # IDE로 repo worktree 열기
-workbranch terminal login    # terminal로 task root 열기
 ```
 
-내장 macOS IDE preset은 VS Code 계열 app에서 repo path마다 별도 IDE window를 엽니다. config directive는 `IDE <command>`입니다. preset 순서는 Cursor, Antigravity, Windsurf, Zed, Sublime Text, Xcode, VS Code, Tern입니다. VS Code 계열 preset(Cursor, Antigravity, Windsurf, VS Code)은 `workbranch ide` 실행 시 설치된 app 안의 CLI(`<App>.app/Contents/Resources/app/bin/<cli>`, `/Applications` 다음 `~/Applications` 순으로 탐색)를 `<cli> --new-window <repo-path>`로 실행합니다. 해당 IDE가 이미 실행 중이면 CLI가 띄운 임시 helper 인스턴스가 종료된 뒤 `open -a <App>.app`으로 앱을 앞으로 가져옵니다. 그 helper가 종료되면서 macOS 포커스가 호출한 쪽으로 돌아가고, 이미 IDE의 key window인 repo 창만 focus해서는 앱이 앞으로 나오지 않기 때문입니다. 이미 열린 repo는 기존 window가 focus되면서 IDE가 앞으로 나오고, 열리지 않은 repo는 새 window로 열리며, IDE가 실행 중이 아니면 새로 시작합니다. 이 경로는 번들 CLI가 끝나기를 기다린 뒤 활성화까지 확인하므로 `workbranch ide`가 repo당 약 3~4초 뒤에 반환됩니다. repo 창 자체는 약 1초 안에 나타납니다. 번들 CLI를 찾지 못하거나 실행 권한이 없으면 설정된 `open -na ... --args --new-window` 명령을 그대로 실행합니다. `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, `IDE open -a Windsurf` 형태도 같은 방식으로 보정됩니다. Zed preset은 `open -na Zed`를 저장하지만, `workbranch ide` 실행 시에는 Zed 번들 CLI(`Zed.app/Contents/MacOS/cli --classic <repo-path>`)를 repo마다 한 번씩 실행합니다. 그래서 multi-repo task의 각 repo가 각자의 Zed window로 열리고, 이미 Zed project root로 열린 repo는 기존 window가 focus됩니다. task root로 연 Zed window는 해당하지 않으므로 repo는 여전히 각자의 window로 열립니다. `--classic`은 `zed --help`에 나오지 않는 숨은 옵션이지만 Zed CLI가 받아들입니다(Zed 1.23.2에서 확인). `--classic` 없이는 Zed가 폴더를 현재 window sidebar에 추가하거나 여는 방식을 물을 수 있고, repo마다 `open -na Zed`를 실행하면 첫 repo만 남았습니다. 번들 CLI를 찾지 못하면 설정된 `open -na Zed` 명령을 그대로 실행합니다. Tern preset은 `open -a Tern`을 저장하며, Tern 인스턴스를 새로 띄우지 않고 실행 중인 Tern window에 repo path마다 tab을 추가합니다.
+내장 macOS IDE preset은 VS Code 계열 app에서 repo path마다 별도 IDE window를 엽니다. config directive는 `IDE <command>`입니다. preset 순서는 Cursor, Antigravity, Windsurf, Zed, Sublime Text, Xcode, VS Code, Tern, Winc입니다. VS Code 계열 preset(Cursor, Antigravity, Windsurf, VS Code)은 `workbranch ide` 실행 시 설치된 app 안의 CLI(`<App>.app/Contents/Resources/app/bin/<cli>`, `/Applications` 다음 `~/Applications` 순으로 탐색)를 `<cli> --new-window <repo-path>`로 실행합니다. 해당 IDE가 이미 실행 중이면 CLI가 띄운 임시 helper 인스턴스가 종료된 뒤 `open -a <App>.app`으로 앱을 앞으로 가져옵니다. 그 helper가 종료되면서 macOS 포커스가 호출한 쪽으로 돌아가고, 이미 IDE의 key window인 repo 창만 focus해서는 앱이 앞으로 나오지 않기 때문입니다. 이미 열린 repo는 기존 window가 focus되면서 IDE가 앞으로 나오고, 열리지 않은 repo는 새 window로 열리며, IDE가 실행 중이 아니면 새로 시작합니다. 이 경로는 번들 CLI가 끝나기를 기다린 뒤 활성화까지 확인하므로 `workbranch ide`가 repo당 약 3~4초 뒤에 반환됩니다. repo 창 자체는 약 1초 안에 나타납니다. 번들 CLI를 찾지 못하거나 실행 권한이 없으면 설정된 `open -na ... --args --new-window` 명령을 그대로 실행합니다. `IDE open -a Cursor`, `IDE open -a "Antigravity IDE"`, `IDE open -a "Visual Studio Code"`, `IDE open -a Windsurf` 형태도 같은 방식으로 보정됩니다. Zed preset은 `open -na Zed`를 저장하지만, `workbranch ide` 실행 시에는 Zed 번들 CLI(`Zed.app/Contents/MacOS/cli --classic <repo-path>`)를 repo마다 한 번씩 실행합니다. 그래서 multi-repo task의 각 repo가 각자의 Zed window로 열리고, 이미 Zed project root로 열린 repo는 기존 window가 focus됩니다. task root로 연 Zed window는 해당하지 않으므로 repo는 여전히 각자의 window로 열립니다. `--classic`은 `zed --help`에 나오지 않는 숨은 옵션이지만 Zed CLI가 받아들입니다(Zed 1.23.2에서 확인). `--classic` 없이는 Zed가 폴더를 현재 window sidebar에 추가하거나 여는 방식을 물을 수 있고, repo마다 `open -na Zed`를 실행하면 첫 repo만 남았습니다. 번들 CLI를 찾지 못하면 설정된 `open -na Zed` 명령을 그대로 실행합니다. Tern preset은 `open -a Tern`을 저장하며, Tern 인스턴스를 새로 띄우지 않고 실행 중인 Tern window에 repo path마다 tab을 추가합니다. [Winc](https://winc.si/) preset은 `open -a Winc`를 저장합니다. repo마다 별도 Winc window가 열리고, 이미 열린 repo는 기존 window가 focus됩니다. `winc` 명령은 app 자체라서 Winc가 실행 중이 아닐 때는 반환되지 않으므로 사용하지 않습니다.
 
 CLI는 window 위치를 IDE에 맡기고, Zed는 project window를 그 project가 마지막으로 있던 위치, 없으면 마지막 window 위치에 다시 열기 때문에 다른 display에 뜨는 경우가 많습니다. Settings › General › IDE Windows › Open on Companion's screen을 켜면, Companion의 IDE 액션으로 Zed, VS Code, Cursor, Antigravity IDE가 새로 연 window가 Companion이 떠 있는 화면 가운데로 옮겨지며, 크기는 유지하되 화면보다 크면 화면에 맞게 줄어듭니다. 이미 열려 있던 repo window는 있던 자리에서 focus만 됩니다. 이 스위치는 기본으로 꺼져 있습니다. 다른 app의 window를 옮기려면 macOS 손쉬운 사용(Accessibility) 권한이 필요하므로, 스위치를 켜면 macOS 권한 요청 창이 뜨고, 권한이 없는 동안 Settings에 System Settings의 개인정보 보호 및 보안 › 손쉬운 사용을 여는 버튼이 나옵니다. 둘 다 켜지기 전까지는 IDE가 window 위치를 스스로 정합니다.
 
@@ -146,7 +142,6 @@ CLI는 window 위치를 IDE에 맡기고, Zed는 project window를 그 project�
 
 ```bash
 workbranch ide login --repo frontend
-workbranch terminal login --repo backend
 ```
 
 스크립트에서 사용할 전체 경로를 출력합니다.
@@ -156,18 +151,22 @@ workbranch path login
 workbranch path login --repo frontend
 ```
 
-`workbranch ide <task>`는 repo별로 실행됩니다. `workbranch terminal <task>`는 agent가 `AGENTS.md`, 모든 repo를 볼 수 있도록 task root를 한 번 엽니다. 의도적으로 repo 하나만 열 때는 `--repo`를 사용하세요.
+`workbranch ide <task>`는 repo별로 실행됩니다. repo 하나만 열 때는 `--repo`를 사용하세요.
+
+workbranch는 더 이상 terminal app을 실행하지 않습니다. 이전 config의 `TERMINAL` 줄은 무시되고 다음 config 저장 때 제거됩니다. task root로 이동하려면 `cd "$(workbranch path <task>)"`를 사용하세요.
 
 ## Setup command
 
 `workbranch config`는 repo별 setup command를 저장할 수 있습니다. `workbranch add <task>`를 실행하면 각 setup command가 `<task>/<repo>` 안에서 실행됩니다.
 
-`workbranch init`이나 `workbranch config`가 아직 setup command가 없는 repo를 물을 때는 stack이 표시된 preset 두 개를 보여 줍니다. `[typescript] pnpm install`과 [uv](https://docs.astral.sh/uv/)로 관리하는 Python 프로젝트용 `[python] uv sync`입니다. 기본값은 repo 최상위의 lockfile을 보고 정합니다.
+`workbranch init`이나 `workbranch config`가 아직 setup command가 없는 repo를 물을 때는 stack이 표시된 preset 세 개를 보여 줍니다. `[typescript] pnpm install`, `[typescript] bun install`과 [uv](https://docs.astral.sh/uv/)로 관리하는 Python 프로젝트용 `[python] uv sync`입니다. 기본값은 repo 최상위의 lockfile을 보고 정합니다.
 
 - `pnpm-lock.yaml`: `pnpm install`
+- `bun.lock` 또는 `bun.lockb`: `bun install`
 - `uv.lock`: `uv sync`
-- 둘 다: `pnpm install && uv sync`
-- 둘 다 없음: setup command 없음
+- TypeScript lockfile과 `uv.lock`: 두 command 모두 (예: `bun install && uv sync`)
+- pnpm과 Bun lockfile이 함께 있음: `pnpm install`
+- 모두 없음: setup command 없음
 
 `workbranch init`은 이 파일을 볼 수 있도록 clone 직후에 묻습니다. command가 task repo 안에서 실행되므로 task마다 자기 `node_modules`나 `.venv`를 갖습니다. 다른 command를 입력하면 그 command가 저장됩니다.
 
