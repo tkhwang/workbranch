@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.46.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.45.0...workbranch-companion-v2.46.0) (2026-12-20)
+
+
+### Features
+
+* **companion:** 카드에서 Terminal 버튼 없애기 ([db1ba39](https://github.com/tkhwang/workbranch/commit/db1ba39f66413143bea1dea316e82cd1e984f26b))
+
 ## [2.45.0](https://github.com/tkhwang/workbranch/compare/workbranch-companion-v2.44.0...workbranch-companion-v2.45.0) (2026-12-04)
 
 
