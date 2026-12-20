@@ -147,7 +147,7 @@ describe("runtime UI", () => {
 		]);
 		expect(html).toContain('aria-expanded="false"');
 		expect(html).toContain('aria-label="open task-b in IDE"');
-		expect(html).toContain('aria-label="open task-b in terminal"');
+		expect(html).not.toContain("in terminal");
 		expect(html).toContain('aria-label="open task-b in Finder"');
 		expect(html).not.toMatch(/aria-label="open task-b in IDE"[^>]*disabled/);
 		expect(html).toContain("feature/cpq-task-b");
@@ -208,7 +208,7 @@ describe("runtime UI", () => {
 		const html = renderBoard(state, [session]);
 		expect(html).toContain("NO REPOSITORIES");
 		expect(html).toMatch(/aria-label="open task in IDE"[^>]*disabled/);
-		expect(html).not.toMatch(/aria-label="open task in terminal"[^>]*disabled/);
+		expect(html).not.toMatch(/aria-label="open task in Finder"[^>]*disabled/);
 		expect(html).not.toContain('class="runtime-branch"');
 	});
 	it("surfaces the last response and interruption on review cards", () => {

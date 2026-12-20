@@ -327,9 +327,9 @@
 	border: 1px solid var(--line);
 	border-radius: 4px;
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	overflow: hidden;
-	width: 108px;
+	width: 72px;
 }
 
 .stage-actions .task-action {
@@ -610,7 +610,7 @@
 	}
 
 	.stage-actions {
-		width: 102px;
+		width: 68px;
 	}
 
 	.stage-idle-actions {
@@ -833,7 +833,7 @@
 	justify-self: end;
 	margin: 9px 9px 0 0;
 	position: relative;
-	width: 96px;
+	width: 64px;
 }
 
 .runtime-card-head > .stage-actions .task-action {
@@ -848,7 +848,7 @@
 	line-height: 30px;
 	margin-bottom: -4px;
 	overflow: hidden;
-	padding-right: 104px;
+	padding-right: 72px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }

@@ -57,15 +57,6 @@ function TaskActionIcon({ kind }: { readonly kind: TaskActionKind }) {
 					<path d="M9 15h6" />
 				</svg>
 			);
-		case "terminal":
-			return (
-				<svg {...common}>
-					<title>Terminal</title>
-					<rect height="14" rx="2" width="16" x="2" y="3" />
-					<path d="m5 7 3 3-3 3" />
-					<path d="M10 13h4" />
-				</svg>
-			);
 		case "finder":
 			return (
 				<svg {...common}>

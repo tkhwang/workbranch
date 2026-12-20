@@ -36,8 +36,7 @@ export function ensureRunSucceeded(result: RunResult): void {
 
 export type CompanionCommand =
 	| { readonly kind: "finder"; readonly task: string }
-	| { readonly kind: "ide"; readonly task: string }
-	| { readonly kind: "terminal"; readonly task: string };
+	| { readonly kind: "ide"; readonly task: string };
 
 export async function refreshStatus(): Promise<GlobalState> {
 	const raw = await invoke<string>("workbranch_list_global");

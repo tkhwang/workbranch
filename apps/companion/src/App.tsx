@@ -55,8 +55,6 @@ function commandForTaskAction(
 	switch (kind) {
 		case "ide":
 			return { kind: "ide", task: task.name };
-		case "terminal":
-			return { kind: "terminal", task: task.name };
 		case "finder":
 			return { kind: "finder", task: task.name };
 	}

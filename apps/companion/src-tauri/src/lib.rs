@@ -63,7 +63,6 @@ enum CompanionCommand {
     NotiClear { task: String },
     Finder { task: String },
     Ide { task: String },
-    Terminal { task: String },
     CopyPath { path: String },
 }
 
@@ -84,7 +83,6 @@ fn workbranch_args_for(action: &CompanionCommand) -> Option<Vec<&str>> {
         CompanionCommand::NotiClear { task } => Some(vec!["noti", "clear", task.as_str()]),
         CompanionCommand::Finder { task } => Some(vec!["finder", task.as_str()]),
         CompanionCommand::Ide { task } => Some(vec!["ide", task.as_str()]),
-        CompanionCommand::Terminal { task } => Some(vec!["terminal", task.as_str()]),
         CompanionCommand::CopyPath { .. } => None,
     }
 }

@@ -1,6 +1,6 @@
 import type { BaseRepo, Repo, Task } from "../domain/model";
 
-const TASK_ACTION_KINDS = ["ide", "terminal", "finder"] as const;
+const TASK_ACTION_KINDS = ["ide", "finder"] as const;
 
 export type TaskActionKind = (typeof TASK_ACTION_KINDS)[number];
 
@@ -13,7 +13,6 @@ export type TaskRowAction = {
 
 const TASK_ACTION_LABELS: Record<TaskActionKind, string> = {
 	ide: "IDE",
-	terminal: "Terminal",
 	finder: "Finder",
 };
 
@@ -27,8 +26,6 @@ function actionAriaLabel(kind: TaskActionKind, taskName: string): string {
 	switch (kind) {
 		case "ide":
 			return "open " + taskName + " in IDE";
-		case "terminal":
-			return "open " + taskName + " in terminal";
 		case "finder":
 			return "open " + taskName + " in Finder";
 	}
