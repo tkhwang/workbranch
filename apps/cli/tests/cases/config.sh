@@ -169,6 +169,28 @@ test_config_repo_setup_detects_lockfile_on_changed_base_branch() {
   assert_branch "$project/_base/frontend" "feature/py"
 }
 
+test_config_repo_setup_ignores_lockfile_removed_upstream() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  commit_files_to_remote_branch frontend feature/js bun.lock
+  run_expect_success "$WORKBRANCH" init >/dev/null
+  # Both the cached origin ref and a local branch still hold the old lockfile.
+  git -C "$project/_base/frontend" branch feature/js origin/feature/js >/dev/null 2>&1 || fail "cannot create local branch"
+  updater="$TMP_ROOT/lockfile-remover"
+  git clone -q -b feature/js "$TMP_ROOT/remotes/frontend.git" "$updater" || fail "cannot clone remote"
+  git -C "$updater" rm -q bun.lock
+  git -C "$updater" -c user.name=t -c user.email=t@example.com commit -q -m "remove bun.lock"
+  git -C "$updater" push -q origin feature/js || fail "cannot push removal"
+
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "feature/js" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
+  assert_not_contains "$out" "Detected bun.lock"
+  assert_contains "$out" "[*] Choose repo setup for frontend [4]:"
+  assert_not_contains "$(cat "$project/.workbranch.config")" "REPO_SETUP frontend"
+  assert_branch "$project/_base/frontend" "feature/js"
+  [ ! -e "$project/_base/frontend/bun.lock" ] || fail "base still has bun.lock"
+}
+
 test_config_repo_setup_preset_stacks_are_colored() {
   new_fixture
   project="$FIXTURE_PROJECT"

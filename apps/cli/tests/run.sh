@@ -348,6 +348,7 @@ main() {
   run_test test_config_tool_preset_names_are_colored
   run_test test_config_repo_setup_defaults_to_detected_lockfile
   run_test test_config_repo_setup_detects_lockfile_on_changed_base_branch
+  run_test test_config_repo_setup_ignores_lockfile_removed_upstream
   run_test test_config_repo_setup_preset_stacks_are_colored
   run_test test_config_tool_targets_are_macos_only
   run_test test_config_base_checks_out_changed_base_branches_before_add
