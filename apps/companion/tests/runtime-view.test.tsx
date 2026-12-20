@@ -208,6 +208,7 @@ describe("runtime UI", () => {
 		const html = renderBoard(state, [session]);
 		expect(html).toContain("NO REPOSITORIES");
 		expect(html).toMatch(/aria-label="open task in IDE"[^>]*disabled/);
+		expect(html).toContain('aria-label="open task in Finder"');
 		expect(html).not.toMatch(/aria-label="open task in Finder"[^>]*disabled/);
 		expect(html).not.toContain('class="runtime-branch"');
 	});
