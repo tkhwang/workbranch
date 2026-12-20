@@ -103,7 +103,6 @@ reset_config() {
   BRANCH_PREFIX=""
   TASK_SETUP=""
   IDE_COMMAND=""
-  TERMINAL_COMMAND=""
   REPO_NAMES=()
   REPO_URLS=()
   REPO_BASE_BRANCHES=()
@@ -130,16 +129,6 @@ set_ide_command() {
 
 clear_ide_command() {
   IDE_COMMAND=""
-}
-
-set_terminal_command() {
-  command=$1
-  [ -n "$command" ] || die "terminal command is empty"
-  TERMINAL_COMMAND=$command
-}
-
-clear_terminal_command() {
-  TERMINAL_COMMAND=""
 }
 
 set_repo_setup() {
@@ -171,8 +160,8 @@ has_task_setups() {
 }
 
 config_line_split_tokens() {
-  # Word splitting is intentional for directive headers. IDE, TERMINAL,
-  # TASK_SETUP, and REPO_SETUP preserve the command tail separately so command whitespace works. Pathname
+  # Word splitting is intentional for directive headers. IDE, TASK_SETUP,
+  # and REPO_SETUP preserve the command tail separately so command whitespace works. Pathname
   # expansion is not part of the config format, so keep glob characters literal.
   line=$1
   read -r -a CONFIG_FIELDS <<< "$line"
@@ -229,12 +218,8 @@ parse_config() {
         [ -z "$IDE_COMMAND" ] || die "duplicate IDE directive in config"
         set_ide_command "$(task_setup_from_line "$line")"
         ;;
-      TERMINAL)
-        [ -z "$TERMINAL_COMMAND" ] || die "duplicate TERMINAL directive in config"
-        set_terminal_command "$(task_setup_from_line "$line")"
-        ;;
-      PREFERRED_LANGUAGE)
-        # Obsolete setting. Ignore it so older configs still load.
+      TERMINAL|PREFERRED_LANGUAGE)
+        # Obsolete settings. Ignore them so older configs still load.
         ;;
       TASK_SETUP)
         [ -z "$TASK_SETUP" ] || die "duplicate TASK_SETUP directive in config"
@@ -295,12 +280,8 @@ parse_config_for_rewrite() {
         [ -z "$IDE_COMMAND" ] || die "duplicate IDE directive in config"
         set_ide_command "$(task_setup_from_line "$line")"
         ;;
-      TERMINAL|terminal)
-        [ -z "$TERMINAL_COMMAND" ] || die "duplicate TERMINAL directive in config"
-        set_terminal_command "$(task_setup_from_line "$line")"
-        ;;
-      PREFERRED_LANGUAGE|preferred_language|language)
-        # Obsolete setting. Ignore it; the next config write drops it.
+      TERMINAL|terminal|PREFERRED_LANGUAGE|preferred_language|language)
+        # Obsolete settings. Ignore them; the next config write drops them.
         ;;
       TASK_SETUP|task_setup)
         [ -z "$TASK_SETUP" ] || die "duplicate TASK_SETUP directive in config"
@@ -353,9 +334,6 @@ write_config() {
     printf 'BRANCH_PREFIX %s\n' "${BRANCH_PREFIX:-feature}"
     if [ -n "$IDE_COMMAND" ]; then
       printf 'IDE %s\n' "$IDE_COMMAND"
-    fi
-    if [ -n "$TERMINAL_COMMAND" ]; then
-      printf 'TERMINAL %s\n' "$TERMINAL_COMMAND"
     fi
     if [ -n "$TASK_SETUP" ]; then
       printf 'TASK_SETUP %s\n' "$TASK_SETUP"

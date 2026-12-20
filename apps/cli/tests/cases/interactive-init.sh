@@ -23,7 +23,6 @@ Y
 
 n
 2
-2
 INPUT
 )
   out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
@@ -47,10 +46,11 @@ INPUT
   assert_contains "$out" "[*] Base repo branch [master]:"
   assert_contains "$out" "[*] Repo setup command for frontend:"
   assert_contains "$out" "1) [typescript] pnpm install"
-  assert_contains "$out" "2) [python] uv sync"
-  assert_contains "$out" "3) no setup command"
-  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
-  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_contains "$out" "2) [typescript] bun install"
+  assert_contains "$out" "3) [python] uv sync"
+  assert_contains "$out" "4) no setup command"
+  assert_contains "$out" "[*] Choose repo setup for frontend [4]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [4]:"
   assert_not_contains "$out" "Detected"
   case "$out" in
     *"Choose repo setup"*"[*] Summary"*) fail "expected repo setup prompts after cloning, not before the summary; got: $out" ;;
@@ -83,7 +83,7 @@ INPUT
   assert_not_contains "$out" "Preferred language"
   assert_not_contains "$out" "Generated task guidance"
   case "$out" in
-    *"[+] Initialized"*"[*] Choose repo setup for frontend"*"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*"[*] IDE command:"*"[*] Terminal command:"*) ;;
+    *"[+] Initialized"*"[*] Choose repo setup for frontend"*"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*"[*] IDE command:"*) ;;
     *) fail "expected init order: base clone, repo setup, add first task prompt, then tool config; got: $out" ;;
   esac
   assert_not_contains "$out" "[*] Task setup command"
@@ -95,7 +95,6 @@ INPUT
   assert_file "$project/.workbranch.config"
   assert_contains "$(cat "$project/.workbranch.config")" "BRANCH_PREFIX feature"
   assert_contains "$(cat "$project/.workbranch.config")" 'IDE open -na "Antigravity IDE" --args --new-window'
-  assert_contains "$(cat "$project/.workbranch.config")" "TERMINAL open -a Warp"
   assert_not_contains "$(cat "$project/.workbranch.config")" "PREFERRED_LANGUAGE"
   assert_contains "$(cat "$project/.workbranch.config")" "REPO frontend $frontend_remote master"
   assert_contains "$(cat "$project/.workbranch.config")" "REPO backend $backend_remote master"
@@ -123,14 +122,13 @@ $backend_remote
 
 n
 Y
-3
-3
+4
+4
 
 feat
 login
 
 
-2
 2
 INPUT
 )
@@ -143,12 +141,11 @@ INPUT
   assert_contains "$out" "Created: feat-login/frontend"
   assert_contains "$out" "Created: feat-login/backend"
   case "$out" in
-    *"Created: feat-login/backend"*"[*] IDE command:"*"[*] Terminal command:"*) ;;
+    *"Created: feat-login/backend"*"[*] IDE command:"*) ;;
     *) fail "expected tool config after first task creation; got: $out" ;;
   esac
   assert_file "$project/.workbranch.config"
   assert_contains "$(cat "$project/.workbranch.config")" 'IDE open -na "Antigravity IDE" --args --new-window'
-  assert_contains "$(cat "$project/.workbranch.config")" "TERMINAL open -a Warp"
   assert_dir "$project/_base/frontend/.git"
   assert_dir "$project/_base/backend/.git"
   assert_branch "$project/feat-login/frontend" "feat/login"
@@ -198,16 +195,70 @@ INPUT
   assert_contains "$out" "[*] Detected pnpm-lock.yaml in web"
   assert_contains "$out" "[*] Choose repo setup for web [1]:"
   assert_contains "$out" "[*] Detected uv.lock in api"
-  assert_contains "$out" "[*] Choose repo setup for api [2]:"
+  assert_contains "$out" "[*] Choose repo setup for api [3]:"
   assert_contains "$out" "[*] Detected pnpm-lock.yaml and uv.lock in full"
   assert_contains "$out" "[*] Choose repo setup for full [pnpm install && uv sync]:"
-  assert_contains "$out" "[*] Choose repo setup for docs [3]:"
+  assert_contains "$out" "[*] Choose repo setup for docs [4]:"
   assert_not_contains "$out" " in docs"
   config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
   assert_contains "$config" "REPO_SETUP web pnpm install"
   assert_contains "$config" "REPO_SETUP api uv sync"
   assert_contains "$config" "REPO_SETUP full pnpm install && uv sync"
   assert_not_contains "$config" "REPO_SETUP docs"
+}
+
+test_interactive_init_repo_setup_detects_bun_lockfiles() {
+  TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
+  mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
+  web_remote=$(make_repo web)
+  old_remote=$(make_repo old)
+  full_remote=$(make_repo full)
+  both_remote=$(make_repo both)
+  commit_files_to_remote_master web bun.lock
+  commit_files_to_remote_master old bun.lockb
+  commit_files_to_remote_master full bun.lock uv.lock
+  commit_files_to_remote_master both pnpm-lock.yaml bun.lock
+  input=$(cat <<INPUT
+
+.
+fullstack
+_base
+web
+$web_remote
+master
+Y
+old
+$old_remote
+
+Y
+full
+$full_remote
+
+Y
+both
+$both_remote
+
+n
+Y
+
+
+
+
+n
+INPUT
+)
+  out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
+  assert_contains "$out" "[*] Detected bun.lock in web"
+  assert_contains "$out" "[*] Choose repo setup for web [2]:"
+  assert_contains "$out" "[*] Detected bun.lockb in old"
+  assert_contains "$out" "[*] Choose repo setup for full [bun install && uv sync]:"
+  assert_contains "$out" "[*] Detected pnpm-lock.yaml and bun.lock in both"
+  assert_contains "$out" "[*] Choose repo setup for both [1]:"
+  config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
+  assert_contains "$config" "REPO_SETUP web bun install"
+  assert_contains "$config" "REPO_SETUP old bun install"
+  assert_contains "$config" "REPO_SETUP full bun install && uv sync"
+  assert_contains "$config" "REPO_SETUP both pnpm install"
 }
 
 test_interactive_init_repo_setup_choice_overrides_detected_default() {
@@ -236,13 +287,13 @@ $docs_remote
 n
 Y
 1
+4
 3
-2
 n
 INPUT
 )
   out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
-  assert_contains "$out" "[*] Choose repo setup for api [2]:"
+  assert_contains "$out" "[*] Choose repo setup for api [3]:"
   config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
   assert_contains "$config" "REPO_SETUP web pnpm install"
   assert_not_contains "$config" "REPO_SETUP api"
@@ -274,7 +325,7 @@ INPUT
   out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" init)
   project="$TMP_ROOT/work/fullstack"
   assert_contains "$out" "[+] Initialized"
-  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [4]:"
   assert_not_contains "$out" "input aborted"
   case "$out" in
     *"[*] Choose repo setup for backend"*"[*] Add your first task now? [Y/n]:"*) ;;
@@ -287,7 +338,7 @@ INPUT
   assert_not_contains "$config" "REPO_SETUP backend"
 }
 
-test_interactive_init_persists_ide_when_terminal_prompt_eofs() {
+test_interactive_init_persists_ide() {
   TMP_ROOT=$(mktemp -d 2>/dev/null || mktemp -d -t workbranch-test)
   mkdir -p "$TMP_ROOT/remotes" "$TMP_ROOT/seeds" "$TMP_ROOT/work"
   frontend_remote=$(make_repo frontend)
@@ -310,11 +361,9 @@ INPUT
   project="$TMP_ROOT/work/fullstack"
 
   assert_contains "$out" "[*] IDE command:"
-  assert_contains "$out" "[*] Terminal command:"
   assert_file "$project/.workbranch.config"
   config=$(cat "$project/.workbranch.config")
   assert_contains "$config" 'IDE open -na "Antigravity IDE" --args --new-window'
-  assert_not_contains "$config" "TERMINAL "
 }
 
 test_interactive_init_does_not_prompt_for_task_branch_prefix() {
@@ -524,10 +573,9 @@ n
 INPUT
 )
   out=$(cd "$TMP_ROOT/work" && printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=wsl run_expect_success "$WORKBRANCH" init)
-  assert_contains "$out" "[*] Tool app launchers are macOS-only; skipping IDE/Terminal prompts."
+  assert_contains "$out" "[*] Tool app launchers are macOS-only; skipping the IDE prompt."
   assert_not_contains "$out" "[*] IDE command:"
   assert_not_contains "$out" "[*] Terminal command:"
   config=$(cat "$TMP_ROOT/work/fullstack/.workbranch.config")
   assert_not_contains "$config" "IDE "
-  assert_not_contains "$config" "TERMINAL "
 }

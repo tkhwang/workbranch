@@ -16,21 +16,39 @@ CONFIG
   assert_not_exists "$TMP_ROOT/pwned"
 }
 
-test_config_reads_and_writes_ide_terminal_commands() {
+test_config_reads_and_writes_ide_command() {
   new_fixture
   project="$FIXTURE_PROJECT"
   cd "$project" || return 1
 
-  cat >> "$project/.workbranch.config" <<'CONFIG'
-IDE open -a "Visual Studio Code"
-TERMINAL open -a Warp
-CONFIG
+  printf 'IDE open -a "Visual Studio Code"\n' >> "$project/.workbranch.config"
 
   out=$(run_expect_success "$WORKBRANCH" config --rewrite)
   assert_contains "$out" "[+] Config rewritten:"
+  assert_contains "$(cat "$project/.workbranch.config")" 'IDE open -a "Visual Studio Code"'
+}
+
+test_terminal_support_is_removed_but_old_configs_load() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  cat >> "$project/.workbranch.config" <<'CONFIG'
+IDE open -a Cursor
+TERMINAL open -a Warp
+CONFIG
+
+  out=$(run_expect_success "$WORKBRANCH" list)
+  assert_not_contains "$out" "Warp"
+
+  out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_fail "$WORKBRANCH" terminal login)
+  assert_contains "$out" "unknown command: terminal"
+  out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_fail "$WORKBRANCH" config terminal)
+  assert_contains "$out" "usage: workbranch config [base|ide|--rewrite]"
+
+  run_expect_success "$WORKBRANCH" config --rewrite >/dev/null
   config=$(cat "$project/.workbranch.config")
-  assert_contains "$config" 'IDE open -a "Visual Studio Code"'
-  assert_contains "$config" "TERMINAL open -a Warp"
+  assert_contains "$config" "IDE open -a Cursor"
+  assert_not_contains "$config" "TERMINAL"
 }
 
 test_config_ide_can_set_custom_command_without_prompting_repos() {
@@ -40,7 +58,7 @@ test_config_ide_can_set_custom_command_without_prompting_repos() {
 
   input=$(printf '%s
 %s
-' "9" "code --reuse-window")
+' "10" "code --reuse-window")
   out=$(printf '%s' "$input" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config ide)
   assert_contains "$out" "[*] IDE command:"
   assert_not_contains "$out" "Base repo branch for frontend"
@@ -65,8 +83,9 @@ test_config_ide_preset_uses_superset_level1_order() {
   assert_contains "$out" "6) Xcode (open -na Xcode)"
   assert_contains "$out" '7) VS Code (open -na "Visual Studio Code" --args --new-window'
   assert_contains "$out" "8) Tern (open -a Tern)"
-  assert_contains "$out" "9) Custom command"
-  assert_contains "$out" "10) Clear"
+  assert_contains "$out" "9) Winc (open -a Winc)"
+  assert_contains "$out" "10) Custom command"
+  assert_contains "$out" "11) Clear"
   assert_contains "$out" "[+] Config updated:"
   assert_contains "$(cat "$project/.workbranch.config")" "IDE open -na Cursor --args --new-window"
 }
@@ -81,13 +100,23 @@ test_config_ide_tern_preset_stores_open_a_tern() {
   assert_contains "$(cat "$project/.workbranch.config")" "IDE open -a Tern"
 }
 
+test_config_ide_winc_preset_stores_open_a_winc() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+
+  out=$(printf '%s\n' "9" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config ide)
+  assert_contains "$out" "[+] Config updated:"
+  assert_contains "$(cat "$project/.workbranch.config")" "IDE open -a Winc"
+}
+
 test_config_ide_clear_choice_follows_custom_command() {
   new_fixture
   project="$FIXTURE_PROJECT"
   cd "$project" || return 1
   printf 'IDE open -a Tern\n' >> "$project/.workbranch.config"
 
-  out=$(printf '%s\n' "10" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config ide)
+  out=$(printf '%s\n' "11" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config ide)
   assert_contains "$out" "[+] Config updated:"
   assert_not_contains "$(cat "$project/.workbranch.config")" "IDE open -a Tern"
 }
@@ -106,13 +135,8 @@ test_config_tool_preset_names_are_colored() {
   assert_contains "$out" $'6) \033[0;36mXcode\033[0m (open -na Xcode)'
   assert_contains "$out" $'7) \033[0;36mVS Code\033[0m (open -na "Visual Studio Code" --args --new-window)'
   assert_contains "$out" $'8) \033[0;36mTern\033[0m (open -a Tern)'
-
-  out=$(printf '\n' | env -u NO_COLOR WORKBRANCH_COLOR=always WORKBRANCH_TEST_PLATFORM=macos "$WORKBRANCH" config terminal 2>&1)
-  assert_contains "$out" $'1) \033[0;36miTerm\033[0m (open -a iTerm)'
-  assert_contains "$out" $'2) \033[0;36mWarp\033[0m (open -a Warp)'
-  assert_contains "$out" $'3) \033[0;36mTerminal.app\033[0m (open -a Terminal)'
-  assert_contains "$out" $'4) \033[0;36mGhostty\033[0m (open -a Ghostty)'
-  }
+  assert_contains "$out" $'9) \033[0;36mWinc\033[0m (open -a Winc)'
+}
 
 test_config_repo_setup_defaults_to_detected_lockfile() {
   new_fixture
@@ -123,8 +147,8 @@ test_config_repo_setup_defaults_to_detected_lockfile() {
 
   out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[*] Detected uv.lock in frontend"
-  assert_contains "$out" "[*] Choose repo setup for frontend [2]:"
-  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [4]:"
   config=$(cat "$project/.workbranch.config")
   assert_contains "$config" "REPO_SETUP frontend uv sync"
   assert_not_contains "$config" "REPO_SETUP backend"
@@ -140,7 +164,7 @@ test_config_repo_setup_detects_lockfile_on_changed_base_branch() {
 
   out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "feature/py" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[*] Detected uv.lock in frontend"
-  assert_contains "$out" "[*] Choose repo setup for frontend [2]:"
+  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
   assert_contains "$(cat "$project/.workbranch.config")" "REPO_SETUP frontend uv sync"
   assert_branch "$project/_base/frontend" "feature/py"
 }
@@ -152,26 +176,9 @@ test_config_repo_setup_preset_stacks_are_colored() {
 
   out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" | env -u NO_COLOR WORKBRANCH_COLOR=always WORKBRANCH_TEST_PLATFORM=linux "$WORKBRANCH" config 2>&1)
   assert_contains "$out" $'1) \033[0;36m[typescript]\033[0m pnpm install'
-  assert_contains "$out" $'2) \033[0;36m[python]\033[0m uv sync'
-  assert_contains "$out" "3) no setup command"
-}
-
-test_config_terminal_can_clear_without_removing_ide() {
-  new_fixture
-  project="$FIXTURE_PROJECT"
-  cd "$project" || return 1
-  cat >> "$project/.workbranch.config" <<'CONFIG'
-IDE open -a Cursor
-TERMINAL open -a Warp
-CONFIG
-
-  out=$(printf '%s
-' "6" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config terminal)
-  assert_contains "$out" "[*] Terminal command:"
-  assert_contains "$out" "[+] Config updated:"
-  config=$(cat "$project/.workbranch.config")
-  assert_contains "$config" "IDE open -a Cursor"
-  assert_not_contains "$config" "TERMINAL open -a Warp"
+  assert_contains "$out" $'2) \033[0;36m[typescript]\033[0m bun install'
+  assert_contains "$out" $'3) \033[0;36m[python]\033[0m uv sync'
+  assert_contains "$out" "4) no setup command"
 }
 
 test_config_tool_targets_are_macos_only() {
@@ -183,8 +190,8 @@ test_config_tool_targets_are_macos_only() {
   assert_contains "$out" "workbranch config ide is only supported on macOS; core workbranch commands support macOS, Linux, and WSL"
   assert_not_contains "$out" "unsupported platform: other"
 
-  out=$(WORKBRANCH_TEST_FORCE_TTY_STDIN=1 WORKBRANCH_TEST_PLATFORM=wsl run_expect_fail "$WORKBRANCH" config terminal)
-  assert_contains "$out" "workbranch config terminal is only supported on macOS; core workbranch commands support macOS, Linux, and WSL"
+  out=$(WORKBRANCH_TEST_FORCE_TTY_STDIN=1 WORKBRANCH_TEST_PLATFORM=wsl run_expect_fail "$WORKBRANCH" config ide)
+  assert_contains "$out" "workbranch config ide is only supported on macOS; core workbranch commands support macOS, Linux, and WSL"
   assert_not_contains "$out" "no enclosing workbranch project found"
 }
 
@@ -196,7 +203,7 @@ test_config_language_subcommand_is_removed() {
   cd "$project" || return 1
 
   out=$(printf '%s\n' "2" | run_expect_fail "$WORKBRANCH" config language)
-  assert_contains "$out" "usage: workbranch config [base|ide|terminal|--rewrite]"
+  assert_contains "$out" "usage: workbranch config [base|ide|--rewrite]"
 }
 
 test_config_ignores_legacy_preferred_language() {
@@ -304,9 +311,8 @@ test_full_config_skips_tool_prompts_on_linux() {
   cd "$project" || return 1
 
   out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" | WORKBRANCH_TEST_PLATFORM=linux run_expect_success "$WORKBRANCH" config)
-  assert_contains "$out" "[*] Tool app launchers are macOS-only; skipping IDE/Terminal prompts."
+  assert_contains "$out" "[*] Tool app launchers are macOS-only; skipping the IDE prompt."
   assert_not_contains "$out" "[*] IDE command:"
-  assert_not_contains "$out" "[*] Terminal command:"
 }
 
 test_full_config_repo_setup_change_does_not_touch_unchanged_dirty_base() {
@@ -496,22 +502,21 @@ test_config_preserves_task_setup_while_prompting_repo_setup() {
   cd "$project" || return 1
   printf '\nTASK_SETUP pnpm install\n' >> "$project/.workbranch.config"
 
-  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" 'printf frontend > repo.txt' "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" 'printf frontend > repo.txt' "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[*] Project name [fullstack]:"
   assert_contains "$out" "[*] Main worktrees dir [_base]:"
   assert_not_contains "$out" "[*] Branch prefix [feature]:"
   assert_contains "$out" "[*] IDE command:"
   assert_contains "$out" "[*] Choose IDE [keep]:"
-  assert_contains "$out" "[*] Terminal command:"
-  assert_contains "$out" "[*] Choose terminal [keep]:"
   assert_contains "$out" "[*] Base repo branch for frontend [master]:"
-  assert_contains "$out" "[*] Choose repo setup for frontend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for frontend [4]:"
   assert_contains "$out" "[*] Base repo branch for backend [master]:"
-  assert_contains "$out" "[*] Choose repo setup for backend [3]:"
+  assert_contains "$out" "[*] Choose repo setup for backend [4]:"
   assert_not_contains "$out" "Task setup command"
   assert_contains "$out" "1) [typescript] pnpm install"
-  assert_contains "$out" "2) [python] uv sync"
-  assert_contains "$out" "3) no setup command"
+  assert_contains "$out" "2) [typescript] bun install"
+  assert_contains "$out" "3) [python] uv sync"
+  assert_contains "$out" "4) no setup command"
   case "$out" in
     *"Choose repo setup for frontend"*"Base repo branch for backend"*"Choose repo setup for backend"*"[+] Config updated:"*) ;;
     *) fail "expected repo setup prompts to interleave with base branch prompts; got: $out" ;;
@@ -533,7 +538,7 @@ test_config_preserves_existing_branch_prefix_without_prompting() {
   sed -i.bak 's/BRANCH_PREFIX feature/BRANCH_PREFIX ticket/' "$project/.workbranch.config"
   rm -f "$project/.workbranch.config.bak"
 
-  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[+] Config updated:"
   assert_contains "$(cat "$project/.workbranch.config")" "BRANCH_PREFIX ticket"
   assert_not_contains "$out" "Branch prefix [ticket]"
@@ -587,7 +592,7 @@ test_repo_setup_can_be_configured_and_run_per_repo() {
   frontend_cmd='printf "%s:%s:%s\n" "$WORKBRANCH_REPO" "$WORKBRANCH_TASK" "$(basename "$PWD")" >> "$WORKBRANCH_TASK_DIR/setup.log"; printf "%s\n" "$WORKBRANCH_REPO_DIR" > repo-setup-dir.txt'
   backend_cmd='printf "%s:%s:%s\n" "$WORKBRANCH_REPO" "$WORKBRANCH_TASK" "$(basename "$PWD")" >> "$WORKBRANCH_TASK_DIR/setup.log"; printf "%s\n" "$WORKBRANCH_BASE_REPO_DIR" > repo-base-dir.txt'
 
-  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "$frontend_cmd" "" "$backend_cmd" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "$frontend_cmd" "" "$backend_cmd" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[+] Config updated:"
   config=$(cat "$project/.workbranch.config")
   assert_contains "$config" "REPO_SETUP frontend $frontend_cmd"
@@ -667,7 +672,7 @@ REPO_SETUP frontend printf frontend > repo.txt
 REPO_SETUP backend printf backend > repo.txt
 CONFIG
 
-  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "" "--clear" "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
+  out=$(printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "" "" "" "" "--clear" "" "" | WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" config)
   assert_contains "$out" "[+] Config updated:"
   config=$(cat "$project/.workbranch.config")
   assert_not_contains "$config" "REPO_SETUP frontend"

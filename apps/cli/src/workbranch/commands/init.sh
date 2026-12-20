@@ -88,12 +88,6 @@ AFTER
     else
       info "  (none)"
     fi
-    info "Terminal:"
-    if [ -n "$TERMINAL_COMMAND" ]; then
-      info "  $TERMINAL_COMMAND"
-    else
-      info "  (none)"
-    fi
   fi
   info "Repositories:"
   i=0
@@ -202,10 +196,6 @@ prompt_tool_config_after_init() {
   configure_ide_prompt yes
   status=$?
   [ "$status" -eq 2 ] && return 0
-
-  configure_terminal_prompt yes
-  status=$?
-  [ "$status" -ne 0 ] && [ "$status" -ne 2 ] && return "$status"
 
   write_config "$CONFIG_FILE"
   success "Config updated: $CONFIG_FILE"

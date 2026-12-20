@@ -236,12 +236,6 @@ cmd_list_local() {
   else
     printf '    (none)\n'
   fi
-  section "Terminal"
-  if [ -n "$TERMINAL_COMMAND" ]; then
-    printf '    %s\n' "$TERMINAL_COMMAND"
-  else
-    printf '    (none)\n'
-  fi
   if has_repo_setups; then
     section "Repo setup"
     i=0
