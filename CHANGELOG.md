@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.47.0](https://github.com/tkhwang/workbranch/compare/v2.46.0...v2.47.0) (2026-12-20)
+
+
+### Features
+
+* **cli:** bun setup 과 Winc 를 더하고 terminal 지원 없애기 ([6591e10](https://github.com/tkhwang/workbranch/commit/6591e106c1f723d3d7c3939b94bc3ecd4650847d))
+
+
+### Bug Fixes
+
+* **cli:** base branch 변경 시 최신 lockfile 로 setup 기본값 정하기 ([90e5f17](https://github.com/tkhwang/workbranch/commit/90e5f171ce76cb0f532fd3a1a10209b30dbc8eb1))
+
 ## [2.46.0](https://github.com/tkhwang/workbranch/compare/v2.45.0...v2.46.0) (2026-12-08)
 
 
