@@ -148,7 +148,7 @@ describe("runAction", () => {
 		});
 
 		await expect(
-			runAction({ kind: "terminal", task: "missing-task" }, "/tmp/workbranch"),
+			runAction({ kind: "finder", task: "missing-task" }, "/tmp/workbranch"),
 		).rejects.toThrow("task not found: missing-task");
 	});
 });

@@ -19,8 +19,9 @@ print_ide_presets() {
   print_tool_preset 6 "Xcode" 'open -na Xcode'
   print_tool_preset 7 "VS Code" 'open -na "Visual Studio Code" --args --new-window'
   print_tool_preset 8 "Tern" 'open -a Tern'
-  printf '    9) Custom command\n' >&2
-  printf '    10) Clear\n' >&2
+  print_tool_preset 9 "Winc" 'open -a Winc'
+  printf '    10) Custom command\n' >&2
+  printf '    11) Clear\n' >&2
 }
 
 ide_preset_command() {
@@ -35,26 +36,10 @@ ide_preset_command() {
     # Tern keeps one app instance around its session daemon; `open -a` adds a tab
     # in the repo path to the running window instead of starting a second app.
     8) printf '%s' 'open -a Tern' ;;
-    *) return 1 ;;
-  esac
-}
-
-print_terminal_presets() {
-  info "Terminal command:"
-  print_tool_preset 1 "iTerm" 'open -a iTerm'
-  print_tool_preset 2 "Warp" 'open -a Warp'
-  print_tool_preset 3 "Terminal.app" 'open -a Terminal'
-  print_tool_preset 4 "Ghostty" 'open -a Ghostty'
-  printf '    5) Custom command\n' >&2
-  printf '    6) Clear\n' >&2
-}
-
-terminal_preset_command() {
-  case "$1" in
-    1) printf '%s' 'open -a iTerm' ;;
-    2) printf '%s' 'open -a Warp' ;;
-    3) printf '%s' 'open -a Terminal' ;;
-    4) printf '%s' 'open -a Ghostty' ;;
+    # Winc opens each folder in its own window of one shared process and focuses
+    # a folder that is already open. Its `winc` CLI is the app binary itself and
+    # does not return when Winc is not running yet, so launch through `open`.
+    9) printf '%s' 'open -a Winc' ;;
     *) return 1 ;;
   esac
 }
@@ -244,28 +229,23 @@ run_zed_bundled_cli() {
   )
 }
 
-run_tool_command() {
-  tool_label=$1
-  command=$2
-  path=$3
-  [ -n "$command" ] || die "$tool_label command is not configured; run workbranch config $tool_label"
-  case "$tool_label" in
-    ide)
-      case "$command" in
-        'open -a "Visual Studio Code"'|'open -na "Visual Studio Code"') command='open -na "Visual Studio Code" --args --new-window' ;;
-        'open -a Cursor'|'open -na Cursor'|'open -a "Cursor"'|'open -na "Cursor"') command='open -na Cursor --args --new-window' ;;
-        'open -a "Antigravity IDE"'|'open -na "Antigravity IDE"') command='open -na "Antigravity IDE" --args --new-window' ;;
-        'open -a Windsurf'|'open -na Windsurf'|'open -a "Windsurf"'|'open -na "Windsurf"') command='open -na Windsurf --args --new-window' ;;
-      esac
-      if bundled_cli_path=$(resolve_ide_bundled_cli "$command"); then
-        case "$bundled_cli_path" in
-          */Zed.app/Contents/MacOS/cli) run_zed_bundled_cli "$bundled_cli_path" "$path" ;;
-          *) run_ide_bundled_cli "$bundled_cli_path" "$path" ;;
-        esac
-        return $?
-      fi
-      ;;
+run_ide_command() {
+  command=$1
+  path=$2
+  [ -n "$command" ] || die "ide command is not configured; run workbranch config ide"
+  case "$command" in
+    'open -a "Visual Studio Code"'|'open -na "Visual Studio Code"') command='open -na "Visual Studio Code" --args --new-window' ;;
+    'open -a Cursor'|'open -na Cursor'|'open -a "Cursor"'|'open -na "Cursor"') command='open -na Cursor --args --new-window' ;;
+    'open -a "Antigravity IDE"'|'open -na "Antigravity IDE"') command='open -na "Antigravity IDE" --args --new-window' ;;
+    'open -a Windsurf'|'open -na Windsurf'|'open -a "Windsurf"'|'open -na "Windsurf"') command='open -na Windsurf --args --new-window' ;;
   esac
+  if bundled_cli_path=$(resolve_ide_bundled_cli "$command"); then
+    case "$bundled_cli_path" in
+      */Zed.app/Contents/MacOS/cli) run_zed_bundled_cli "$bundled_cli_path" "$path" ;;
+      *) run_ide_bundled_cli "$bundled_cli_path" "$path" ;;
+    esac
+    return $?
+  fi
   (
     cd "$path" || exit 1
     WORKBRANCH_TOOL_PATH=$path

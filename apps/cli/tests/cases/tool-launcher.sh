@@ -13,7 +13,7 @@ SCRIPT
   done
 }
 
-test_ide_and_terminal_run_configured_command_for_task_repos() {
+test_ide_runs_configured_command_for_task_repos() {
   new_fixture
   project="$FIXTURE_PROJECT"
   cd "$project" || return 1
@@ -24,7 +24,6 @@ test_ide_and_terminal_run_configured_command_for_task_repos() {
 
   cat >> "$project/.workbranch.config" <<CONFIG
 IDE $fake_tool
-TERMINAL $fake_tool
 CONFIG
 
   run_expect_success "$WORKBRANCH" init >/dev/null
@@ -35,43 +34,6 @@ CONFIG
   out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" ide login --repo frontend)
   assert_contains "$out" "[*] Opening IDE: login/frontend"
   assert_contains "$(cat "$WORKBRANCH_FAKE_TOOL_LOG")" "$canonical_project/login/frontend|$canonical_project/login/frontend"
-
-  : > "$WORKBRANCH_FAKE_TOOL_LOG"
-  out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" terminal login)
-  assert_contains "$out" "[*] Opening terminal: login"
-  assert_not_contains "$out" "[*] Opening terminal: login/frontend"
-  assert_not_contains "$out" "[*] Opening terminal: login/backend"
-  log=$(cat "$WORKBRANCH_FAKE_TOOL_LOG")
-  assert_contains "$log" "$canonical_project/login|$canonical_project/login"
-  assert_not_contains "$log" "$canonical_project/login/frontend|$canonical_project/login/frontend"
-  assert_not_contains "$log" "$canonical_project/login/backend|$canonical_project/login/backend"
-}
-
-
-test_terminal_opens_task_root_without_repo_filter() {
-  new_fixture
-  project="$FIXTURE_PROJECT"
-  cd "$project" || return 1
-  canonical_project=$(pwd -P)
-  fake_tool="$TMP_ROOT/fake-tool.sh"
-  append_fake_tool_script "$fake_tool"
-  export WORKBRANCH_FAKE_TOOL_LOG="$TMP_ROOT/terminal.log"
-
-  cat >> "$project/.workbranch.config" <<CONFIG
-TERMINAL $fake_tool
-CONFIG
-
-  run_expect_success "$WORKBRANCH" init >/dev/null
-  printf '
-
-' | run_expect_success "$WORKBRANCH" add login >/dev/null
-
-  out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" terminal login)
-  assert_contains "$out" "[*] Opening terminal: login"
-  log=$(cat "$WORKBRANCH_FAKE_TOOL_LOG")
-  assert_contains "$log" "$canonical_project/login|$canonical_project/login"
-  assert_not_contains "$log" "$canonical_project/login/frontend"
-  assert_not_contains "$log" "$canonical_project/login/backend"
 }
 
 
@@ -116,7 +78,6 @@ test_tool_launcher_forced_color_highlights_tool_and_target_path() {
 
   cat >> "$project/.workbranch.config" <<CONFIG
 IDE $fake_tool
-TERMINAL $fake_tool
 CONFIG
 
   run_expect_success "$WORKBRANCH" init >/dev/null
@@ -125,10 +86,6 @@ CONFIG
   out=$(env -u NO_COLOR WORKBRANCH_COLOR=always WORKBRANCH_TEST_PLATFORM=macos "$WORKBRANCH" ide login --repo frontend 2>&1)
   assert_contains "$out" $'\033[0;35mIDE\033[0m'
   assert_contains "$out" $'\033[0;36mlogin/frontend\033[0m'
-
-  out=$(env -u NO_COLOR WORKBRANCH_COLOR=always WORKBRANCH_TEST_PLATFORM=macos "$WORKBRANCH" terminal login --repo backend 2>&1)
-  assert_contains "$out" $'\033[0;35mterminal\033[0m'
-  assert_contains "$out" $'\033[0;36mlogin/backend\033[0m'
 }
 
 test_tool_commands_require_configured_command() {
@@ -142,9 +99,6 @@ test_tool_commands_require_configured_command() {
 
   out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_fail "$WORKBRANCH" ide login)
   assert_contains "$out" "ide command is not configured; run workbranch config ide"
-
-  out=$(WORKBRANCH_TEST_PLATFORM=macos run_expect_fail "$WORKBRANCH" terminal login --repo frontend)
-  assert_contains "$out" "terminal command is not configured; run workbranch config terminal"
 }
 
 test_tool_launcher_reports_missing_task_repo_before_running_command() {
@@ -221,10 +175,6 @@ test_tool_app_commands_are_macos_only() {
 
   out=$(WORKBRANCH_TEST_PLATFORM=wsl run_expect_fail "$WORKBRANCH" ide login)
   assert_contains "$out" "workbranch ide is only supported on macOS; core workbranch commands support macOS, Linux, and WSL"
-  assert_not_contains "$out" "no enclosing workbranch project found"
-
-  out=$(WORKBRANCH_TEST_PLATFORM=linux run_expect_fail "$WORKBRANCH" terminal login)
-  assert_contains "$out" "workbranch terminal is only supported on macOS; core workbranch commands support macOS, Linux, and WSL"
   assert_not_contains "$out" "no enclosing workbranch project found"
 }
 
@@ -626,4 +576,28 @@ CONFIG
   assert_contains "$log" "$canonical_project/login/frontend|3|-a Tern $canonical_project/login/frontend"
   assert_contains "$log" "$canonical_project/login/backend|3|-a Tern $canonical_project/login/backend"
   assert_not_contains "$log" "-na Tern"
+}
+
+test_ide_winc_preset_opens_each_repo_through_open() {
+  new_fixture
+  project="$FIXTURE_PROJECT"
+  cd "$project" || return 1
+  canonical_project=$(pwd -P)
+  fake_bin="$TMP_ROOT/bin"
+  append_fake_launcher_open_script "$fake_bin"
+  apps_root="$TMP_ROOT/apps"
+  append_fake_ide_bundle_cli "$apps_root" "winc.app/Contents/MacOS/winc"
+  export WORKBRANCH_FAKE_TOOL_LOG="$TMP_ROOT/ide.log"
+
+  printf 'IDE open -a Winc\n' >> "$project/.workbranch.config"
+
+  run_expect_success "$WORKBRANCH" init >/dev/null
+  printf '\n\n' | run_expect_success "$WORKBRANCH" add login >/dev/null
+
+  PATH="$fake_bin:$PATH" WORKBRANCH_TEST_APPLICATIONS_DIR="$apps_root" WORKBRANCH_TEST_PLATFORM=macos run_expect_success "$WORKBRANCH" ide login >/dev/null
+  log=$(cat "$WORKBRANCH_FAKE_TOOL_LOG")
+  # Winc's CLI is the app binary and blocks on a cold start, so it must not be run directly.
+  assert_contains "$log" "$canonical_project/login/frontend|3|-a Winc $canonical_project/login/frontend"
+  assert_contains "$log" "$canonical_project/login/backend|3|-a Winc $canonical_project/login/backend"
+  [ "$(printf '%s\n' "$log" | wc -l | tr -d ' ')" = "2" ] || fail "expected one open call per repo; got: $log"
 }

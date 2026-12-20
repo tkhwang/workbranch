@@ -16,7 +16,7 @@
 - Each repo still keeps its own Git branch and worktree, so changes remain reviewable per repository.
 - `workbranch refresh <task>` updates the whole task workspace from refreshed base branches before the agent continues.
 - `workbranch status` shows dirty state and base/task diffs across repos before you review or hand work back to the agent.
-- `workbranch path`, `workbranch ide`, and `workbranch terminal` make it easy to open the right surface: IDE opens repo worktrees, terminal opens the task root by default, and `--repo` scopes either tool to one repo.
+- `workbranch path` and `workbranch ide` make it easy to reach the right surface: `path` prints the task root, IDE opens repo worktrees, and `--repo` scopes either to one repo.
 - `workbranch remove <task>` cleans up the whole multi-repo task workspace after the branch is landed or abandoned.
 
 ## How this differs from a mono-repo

@@ -16,7 +16,6 @@ BASE_DIR=""
 BRANCH_PREFIX=""
 TASK_SETUP=""
 IDE_COMMAND=""
-TERMINAL_COMMAND=""
 REPO_NAMES=()
 REPO_URLS=()
 REPO_BASE_BRANCHES=()
@@ -363,7 +362,7 @@ require_macos_tool_platform() {
 }
 
 info_skip_tool_prompts_for_platform() {
-  info "Tool app launchers are macOS-only; skipping IDE/Terminal prompts."
+  info "Tool app launchers are macOS-only; skipping the IDE prompt."
 }
 
 # ----- src/workbranch/usage.sh -----
@@ -423,12 +422,10 @@ Tool:
   path <task>       Print a task workspace path
   finder <task>     Open a task workspace in Finder
   ide <task>        Open task repo worktrees in the configured IDE
-  terminal <task>   Open the task root in the configured terminal
 Config:
   config            Create or update .workbranch.config without cloning repos
   config base       Update base branch settings and checkout base worktrees
   config ide        Update only the configured IDE command
-  config terminal   Update only the configured terminal command
   config --rewrite  Rewrite config to current format without prompts
 Other:
   doctor            Diagnose project health; --fix applies safe repairs
@@ -480,12 +477,10 @@ usage_enhanced() {
   printf '  path <task>       Print a task workspace path\n'
   printf '  finder <task>     Open a task workspace in Finder\n'
   printf '  ide <task>        Open task repo worktrees in the configured IDE\n'
-  printf '  terminal <task>   Open the task root in the configured terminal\n'
   section "Config"
   printf '  config            Create or update .workbranch.config without cloning repos\n'
   printf '  config base       Update base branch settings and checkout base worktrees\n'
   printf '  config ide        Update only the configured IDE command\n'
-  printf '  config terminal   Update only the configured terminal command\n'
   printf '  config --rewrite  Rewrite config to current format without prompts\n'
   section "Other"
   printf '  doctor            Diagnose project health; --fix applies safe repairs\n'
@@ -651,7 +646,6 @@ reset_config() {
   BRANCH_PREFIX=""
   TASK_SETUP=""
   IDE_COMMAND=""
-  TERMINAL_COMMAND=""
   REPO_NAMES=()
   REPO_URLS=()
   REPO_BASE_BRANCHES=()
@@ -678,16 +672,6 @@ set_ide_command() {
 
 clear_ide_command() {
   IDE_COMMAND=""
-}
-
-set_terminal_command() {
-  command=$1
-  [ -n "$command" ] || die "terminal command is empty"
-  TERMINAL_COMMAND=$command
-}
-
-clear_terminal_command() {
-  TERMINAL_COMMAND=""
 }
 
 set_repo_setup() {
@@ -719,8 +703,8 @@ has_task_setups() {
 }
 
 config_line_split_tokens() {
-  # Word splitting is intentional for directive headers. IDE, TERMINAL,
-  # TASK_SETUP, and REPO_SETUP preserve the command tail separately so command whitespace works. Pathname
+  # Word splitting is intentional for directive headers. IDE, TASK_SETUP,
+  # and REPO_SETUP preserve the command tail separately so command whitespace works. Pathname
   # expansion is not part of the config format, so keep glob characters literal.
   line=$1
   read -r -a CONFIG_FIELDS <<< "$line"
@@ -777,12 +761,8 @@ parse_config() {
         [ -z "$IDE_COMMAND" ] || die "duplicate IDE directive in config"
         set_ide_command "$(task_setup_from_line "$line")"
         ;;
-      TERMINAL)
-        [ -z "$TERMINAL_COMMAND" ] || die "duplicate TERMINAL directive in config"
-        set_terminal_command "$(task_setup_from_line "$line")"
-        ;;
-      PREFERRED_LANGUAGE)
-        # Obsolete setting. Ignore it so older configs still load.
+      TERMINAL|PREFERRED_LANGUAGE)
+        # Obsolete settings. Ignore them so older configs still load.
         ;;
       TASK_SETUP)
         [ -z "$TASK_SETUP" ] || die "duplicate TASK_SETUP directive in config"
@@ -843,12 +823,8 @@ parse_config_for_rewrite() {
         [ -z "$IDE_COMMAND" ] || die "duplicate IDE directive in config"
         set_ide_command "$(task_setup_from_line "$line")"
         ;;
-      TERMINAL|terminal)
-        [ -z "$TERMINAL_COMMAND" ] || die "duplicate TERMINAL directive in config"
-        set_terminal_command "$(task_setup_from_line "$line")"
-        ;;
-      PREFERRED_LANGUAGE|preferred_language|language)
-        # Obsolete setting. Ignore it; the next config write drops it.
+      TERMINAL|terminal|PREFERRED_LANGUAGE|preferred_language|language)
+        # Obsolete settings. Ignore them; the next config write drops them.
         ;;
       TASK_SETUP|task_setup)
         [ -z "$TASK_SETUP" ] || die "duplicate TASK_SETUP directive in config"
@@ -901,9 +877,6 @@ write_config() {
     printf 'BRANCH_PREFIX %s\n' "${BRANCH_PREFIX:-feature}"
     if [ -n "$IDE_COMMAND" ]; then
       printf 'IDE %s\n' "$IDE_COMMAND"
-    fi
-    if [ -n "$TERMINAL_COMMAND" ]; then
-      printf 'TERMINAL %s\n' "$TERMINAL_COMMAND"
     fi
     if [ -n "$TASK_SETUP" ]; then
       printf 'TASK_SETUP %s\n' "$TASK_SETUP"
@@ -2393,8 +2366,9 @@ print_ide_presets() {
   print_tool_preset 6 "Xcode" 'open -na Xcode'
   print_tool_preset 7 "VS Code" 'open -na "Visual Studio Code" --args --new-window'
   print_tool_preset 8 "Tern" 'open -a Tern'
-  printf '    9) Custom command\n' >&2
-  printf '    10) Clear\n' >&2
+  print_tool_preset 9 "Winc" 'open -a Winc'
+  printf '    10) Custom command\n' >&2
+  printf '    11) Clear\n' >&2
 }
 
 ide_preset_command() {
@@ -2409,26 +2383,10 @@ ide_preset_command() {
     # Tern keeps one app instance around its session daemon; `open -a` adds a tab
     # in the repo path to the running window instead of starting a second app.
     8) printf '%s' 'open -a Tern' ;;
-    *) return 1 ;;
-  esac
-}
-
-print_terminal_presets() {
-  info "Terminal command:"
-  print_tool_preset 1 "iTerm" 'open -a iTerm'
-  print_tool_preset 2 "Warp" 'open -a Warp'
-  print_tool_preset 3 "Terminal.app" 'open -a Terminal'
-  print_tool_preset 4 "Ghostty" 'open -a Ghostty'
-  printf '    5) Custom command\n' >&2
-  printf '    6) Clear\n' >&2
-}
-
-terminal_preset_command() {
-  case "$1" in
-    1) printf '%s' 'open -a iTerm' ;;
-    2) printf '%s' 'open -a Warp' ;;
-    3) printf '%s' 'open -a Terminal' ;;
-    4) printf '%s' 'open -a Ghostty' ;;
+    # Winc opens each folder in its own window of one shared process and focuses
+    # a folder that is already open. Its `winc` CLI is the app binary itself and
+    # does not return when Winc is not running yet, so launch through `open`.
+    9) printf '%s' 'open -a Winc' ;;
     *) return 1 ;;
   esac
 }
@@ -2618,28 +2576,23 @@ run_zed_bundled_cli() {
   )
 }
 
-run_tool_command() {
-  tool_label=$1
-  command=$2
-  path=$3
-  [ -n "$command" ] || die "$tool_label command is not configured; run workbranch config $tool_label"
-  case "$tool_label" in
-    ide)
-      case "$command" in
-        'open -a "Visual Studio Code"'|'open -na "Visual Studio Code"') command='open -na "Visual Studio Code" --args --new-window' ;;
-        'open -a Cursor'|'open -na Cursor'|'open -a "Cursor"'|'open -na "Cursor"') command='open -na Cursor --args --new-window' ;;
-        'open -a "Antigravity IDE"'|'open -na "Antigravity IDE"') command='open -na "Antigravity IDE" --args --new-window' ;;
-        'open -a Windsurf'|'open -na Windsurf'|'open -a "Windsurf"'|'open -na "Windsurf"') command='open -na Windsurf --args --new-window' ;;
-      esac
-      if bundled_cli_path=$(resolve_ide_bundled_cli "$command"); then
-        case "$bundled_cli_path" in
-          */Zed.app/Contents/MacOS/cli) run_zed_bundled_cli "$bundled_cli_path" "$path" ;;
-          *) run_ide_bundled_cli "$bundled_cli_path" "$path" ;;
-        esac
-        return $?
-      fi
-      ;;
+run_ide_command() {
+  command=$1
+  path=$2
+  [ -n "$command" ] || die "ide command is not configured; run workbranch config ide"
+  case "$command" in
+    'open -a "Visual Studio Code"'|'open -na "Visual Studio Code"') command='open -na "Visual Studio Code" --args --new-window' ;;
+    'open -a Cursor'|'open -na Cursor'|'open -a "Cursor"'|'open -na "Cursor"') command='open -na Cursor --args --new-window' ;;
+    'open -a "Antigravity IDE"'|'open -na "Antigravity IDE"') command='open -na "Antigravity IDE" --args --new-window' ;;
+    'open -a Windsurf'|'open -na Windsurf'|'open -a "Windsurf"'|'open -na "Windsurf"') command='open -na Windsurf --args --new-window' ;;
   esac
+  if bundled_cli_path=$(resolve_ide_bundled_cli "$command"); then
+    case "$bundled_cli_path" in
+      */Zed.app/Contents/MacOS/cli) run_zed_bundled_cli "$bundled_cli_path" "$path" ;;
+      *) run_ide_bundled_cli "$bundled_cli_path" "$path" ;;
+    esac
+    return $?
+  fi
   (
     cd "$path" || exit 1
     WORKBRANCH_TOOL_PATH=$path
@@ -3100,14 +3053,13 @@ cmd_config() {
         --rewrite) rewrite_only=1 ;;
         base) config_target="base" ;;
         ide) config_target="ide" ;;
-        terminal) config_target="terminal" ;;
-        *) die "usage: workbranch config [base|ide|terminal|--rewrite]" ;;
+        *) die "usage: workbranch config [base|ide|--rewrite]" ;;
       esac
       ;;
-    *) die "usage: workbranch config [base|ide|terminal|--rewrite]" ;;
+    *) die "usage: workbranch config [base|ide|--rewrite]" ;;
   esac
   case "$config_target" in
-    ide|terminal) require_macos_tool_platform "config $config_target" ;;
+    ide) require_macos_tool_platform "config $config_target" ;;
     *) require_core_supported_platform ;;
   esac
   CREATED_PATHS=()
@@ -3123,7 +3075,6 @@ cmd_config() {
         all) configure_existing_project ;;
         base) configure_base_branches ;;
         ide) configure_ide_prompt ;;
-        terminal) configure_terminal_prompt ;;
       esac
     fi
     if [ "$rewrite_only" -eq 0 ]; then
@@ -3230,34 +3181,13 @@ configure_ide_prompt() {
   fi
   case "$value" in
     "") ;;
-    1|2|3|4|5|6|7|8) set_ide_command "$(ide_preset_command "$value")" ;;
-    9)
+    1|2|3|4|5|6|7|8|9) set_ide_command "$(ide_preset_command "$value")" ;;
+    10)
       custom=$(prompt_required "Custom IDE command")
       set_ide_command "$custom"
       ;;
-    10|--clear) clear_ide_command ;;
+    11|--clear) clear_ide_command ;;
     *) die "invalid IDE choice: $value" ;;
-  esac
-}
-
-# shellcheck disable=SC2120 # optional allow_eof argument is passed from init.sh in generated build
-configure_terminal_prompt() {
-  allow_eof=${1:-no}
-  print_terminal_presets
-  current=${TERMINAL_COMMAND:-keep}
-  if ! value=$(prompt_read "[*] Choose terminal [$current]: "); then
-    [ "$allow_eof" = "yes" ] && return 2
-    die "input aborted"
-  fi
-  case "$value" in
-    "") ;;
-    1|2|3|4) set_terminal_command "$(terminal_preset_command "$value")" ;;
-    5)
-      custom=$(prompt_required "Custom terminal command")
-      set_terminal_command "$custom"
-      ;;
-    6|--clear) clear_terminal_command ;;
-    *) die "invalid terminal choice: $value" ;;
   esac
 }
 
@@ -3342,7 +3272,6 @@ apply_configured_base_branches() {
 configure_tool_prompts_if_macos() {
   if is_macos_platform; then
     configure_ide_prompt
-    configure_terminal_prompt
   else
     info_skip_tool_prompts_for_platform
   fi
@@ -3361,39 +3290,58 @@ print_repo_setup_preset() {
   fi
 }
 
-# True when <file> is at the root of <branch> in <repo-dir>, preferring the
-# origin copy that a base branch change checks out. It reads Git rather than the
-# working tree: `workbranch config` asks before `_base/<repo>` moves to a changed
-# base branch, and task worktrees start from commits, not uncommitted files.
-base_branch_has_file() {
-  local repo_dir branch_name file_name
+# Prints the commit that <branch> in <repo-dir> has once `pull --ff-only` is done:
+# origin's copy, or the local branch when it is ahead or origin has none. It reads
+# Git rather than the working tree: `workbranch config` asks before `_base/<repo>`
+# moves to a changed base branch, and task worktrees start from commits, not
+# uncommitted files.
+base_branch_setup_commit() {
+  local repo_dir local_ref origin_ref
   repo_dir=$1
-  branch_name=$2
-  file_name=$3
-  git -C "$repo_dir" cat-file -e "refs/remotes/origin/$branch_name:$file_name" 2>/dev/null ||
-    git -C "$repo_dir" cat-file -e "refs/heads/$branch_name:$file_name" 2>/dev/null
+  local_ref="refs/heads/$2"
+  origin_ref="refs/remotes/origin/$2"
+  if git -C "$repo_dir" rev-parse --verify --quiet "$origin_ref^{commit}" >/dev/null &&
+    ! git -C "$repo_dir" merge-base --is-ancestor "$origin_ref" "$local_ref" 2>/dev/null; then
+    git -C "$repo_dir" rev-parse --verify --quiet "$origin_ref^{commit}"
+  else
+    git -C "$repo_dir" rev-parse --verify --quiet "$local_ref^{commit}"
+  fi
 }
 
 # Sets DETECTED_SETUP_CHOICE, the default answer for the repo setup prompt, from
 # the lockfiles on a repo's base branch, and DETECTED_SETUP_LOCKFILES to the
-# files found. Without a known lockfile the default is 3 (no setup command), so
-# a stack is never guessed.
+# files found. pnpm wins when a repo has both pnpm and Bun lockfiles. Without a
+# known lockfile the default is 4 (no setup command), so a stack is never guessed.
 detect_repo_setup_default() {
-  local detect_dir detect_branch has_pnpm has_uv
+  local detect_dir detect_branch detect_commit detect_file js_choice js_command has_uv
   detect_dir=$1
   detect_branch=$2
-  has_pnpm=no
+  js_choice=""
+  js_command=""
   has_uv=no
-  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ]; then
-    if base_branch_has_file "$detect_dir" "$detect_branch" pnpm-lock.yaml; then has_pnpm=yes; fi
-    if base_branch_has_file "$detect_dir" "$detect_branch" uv.lock; then has_uv=yes; fi
+  DETECTED_SETUP_LOCKFILES=""
+  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ] &&
+    detect_commit=$(base_branch_setup_commit "$detect_dir" "$detect_branch"); then
+    # bun.lockb is the binary lockfile that Bun wrote before 1.2.
+    for detect_file in pnpm-lock.yaml bun.lock bun.lockb uv.lock; do
+      git -C "$detect_dir" cat-file -e "$detect_commit:$detect_file" 2>/dev/null || continue
+      DETECTED_SETUP_LOCKFILES="${DETECTED_SETUP_LOCKFILES:+$DETECTED_SETUP_LOCKFILES and }$detect_file"
+      case "$detect_file" in
+        pnpm-lock.yaml) js_choice=1; js_command="pnpm install" ;;
+        bun.lock|bun.lockb) [ -n "$js_choice" ] || { js_choice=2; js_command="bun install"; } ;;
+        uv.lock) has_uv=yes ;;
+      esac
+    done
   fi
-  case "$has_pnpm:$has_uv" in
-    yes:no) DETECTED_SETUP_CHOICE=1; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml" ;;
-    no:yes) DETECTED_SETUP_CHOICE=2; DETECTED_SETUP_LOCKFILES="uv.lock" ;;
-    yes:yes) DETECTED_SETUP_CHOICE="pnpm install && uv sync"; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml and uv.lock" ;;
-    *) DETECTED_SETUP_CHOICE=3; DETECTED_SETUP_LOCKFILES="" ;;
-  esac
+  if [ -n "$js_choice" ] && [ "$has_uv" = "yes" ]; then
+    DETECTED_SETUP_CHOICE="$js_command && uv sync"
+  elif [ -n "$js_choice" ]; then
+    DETECTED_SETUP_CHOICE=$js_choice
+  elif [ "$has_uv" = "yes" ]; then
+    DETECTED_SETUP_CHOICE=3
+  else
+    DETECTED_SETUP_CHOICE=4
+  fi
 }
 
 # configure_repo_setup_prompt <repo> [repo-dir] [allow-eof]
@@ -3417,8 +3365,9 @@ configure_repo_setup_prompt() {
     detect_repo_setup_default "$setup_repo_dir" "$(repo_base_branch_at "$idx")"
     info "Repo setup command for $name:"
     print_repo_setup_preset 1 typescript "pnpm install"
-    print_repo_setup_preset 2 python "uv sync"
-    printf '    3) no setup command\n' >&2
+    print_repo_setup_preset 2 typescript "bun install"
+    print_repo_setup_preset 3 python "uv sync"
+    printf '    4) no setup command\n' >&2
     printf '    or type a custom command\n' >&2
     [ -z "$DETECTED_SETUP_LOCKFILES" ] || info "Detected $DETECTED_SETUP_LOCKFILES in $name"
     if ! value=$(prompt_read "[*] Choose repo setup for $name [$DETECTED_SETUP_CHOICE]: "); then
@@ -3428,8 +3377,9 @@ configure_repo_setup_prompt() {
     [ -n "$value" ] || value=$DETECTED_SETUP_CHOICE
     case "$value" in
       1) set_repo_setup "$name" "pnpm install" ;;
-      2) set_repo_setup "$name" "uv sync" ;;
-      3|--clear) clear_repo_setup "$name" ;;
+      2) set_repo_setup "$name" "bun install" ;;
+      3) set_repo_setup "$name" "uv sync" ;;
+      4|--clear) clear_repo_setup "$name" ;;
       *) set_repo_setup "$name" "$value" ;;
     esac
   fi
@@ -3519,6 +3469,9 @@ configure_existing_project() {
     branch=$(prompt_with_default "Base repo branch for $name" "$current_branch")
     if [ "$branch" != "$current_branch" ]; then
       record_config_branch_change "$name" "$current_branch" "$branch"
+      # The setup default below reads the new branch's lockfiles, so refresh it
+      # first. A failed fetch is reported when the branch change is applied.
+      [ ! -e "$base_path/.git" ] || git -C "$base_path" fetch origin >/dev/null 2>&1 || :
     fi
     update_repo_base_branch "$name" "$branch"
     configure_repo_setup_prompt "$name" "$base_path"
@@ -3619,12 +3572,6 @@ AFTER
     info "IDE:"
     if [ -n "$IDE_COMMAND" ]; then
       info "  $IDE_COMMAND"
-    else
-      info "  (none)"
-    fi
-    info "Terminal:"
-    if [ -n "$TERMINAL_COMMAND" ]; then
-      info "  $TERMINAL_COMMAND"
     else
       info "  (none)"
     fi
@@ -3736,10 +3683,6 @@ prompt_tool_config_after_init() {
   configure_ide_prompt yes
   status=$?
   [ "$status" -eq 2 ] && return 0
-
-  configure_terminal_prompt yes
-  status=$?
-  [ "$status" -ne 0 ] && [ "$status" -ne 2 ] && return "$status"
 
   write_config "$CONFIG_FILE"
   success "Config updated: $CONFIG_FILE"
@@ -4729,12 +4672,6 @@ cmd_list_local() {
   else
     printf '    (none)\n'
   fi
-  section "Terminal"
-  if [ -n "$TERMINAL_COMMAND" ]; then
-    printf '    %s\n' "$TERMINAL_COMMAND"
-  else
-    printf '    (none)\n'
-  fi
   if has_repo_setups; then
     section "Repo setup"
     i=0
@@ -4945,58 +4882,32 @@ cmd_path() {
 }
 
 # ----- src/workbranch/commands/tool-launcher.sh -----
-cmd_tool_launcher() {
-  tool_label=$1
-  shift
-  require_macos_tool_platform "$tool_label"
+cmd_ide() {
+  require_macos_tool_platform ide
   require_project
-  case "$tool_label" in
-    ide) command=$IDE_COMMAND ;;
-    terminal) command=$TERMINAL_COMMAND ;;
-    *) die "unknown tool launcher: $tool_label" ;;
-  esac
-  display_label=$tool_label
-  case "$tool_label" in
-    ide) display_label="IDE" ;;
-  esac
   parse_repo_option "$@"
-  [ ${#ARGS[@]} -eq 1 ] || die "usage: workbranch $tool_label <task> [--repo <repo>]"
+  [ ${#ARGS[@]} -eq 1 ] || die "usage: workbranch ide <task> [--repo <repo>]"
   task=$(normalize_task_argument "${ARGS[0]}")
   validate_task_folder_name "$task"
 
   if [ -n "$FILTER_REPO" ]; then
     resolve_task_repo_path "$task" "$FILTER_REPO"
     path=$RESOLVED_PATH
-    info_tool_opening "$display_label" "$task/$FILTER_REPO"
-    run_tool_command "$tool_label" "$command" "$path" || die "failed to open $tool_label: $task/$FILTER_REPO"
+    info_tool_opening "IDE" "$task/$FILTER_REPO"
+    run_ide_command "$IDE_COMMAND" "$path" || die "failed to open ide: $task/$FILTER_REPO"
     return 0
   fi
 
   resolve_task_path "$task"
-  if [ "$tool_label" = "terminal" ]; then
-    path=$RESOLVED_PATH
-    info_tool_opening "$display_label" "$task"
-    run_tool_command "$tool_label" "$command" "$path" || die "failed to open $tool_label: $task"
-    return 0
-  fi
-
   i=0
   while [ $i -lt ${#REPO_NAMES[@]} ]; do
     name=$(repo_name_at "$i")
     resolve_task_repo_path "$task" "$name"
     path=$RESOLVED_PATH
-    info_tool_opening "$display_label" "$task/$name"
-    run_tool_command "$tool_label" "$command" "$path" || die "failed to open $tool_label: $task/$name"
+    info_tool_opening "IDE" "$task/$name"
+    run_ide_command "$IDE_COMMAND" "$path" || die "failed to open ide: $task/$name"
     i=$((i + 1))
   done
-}
-
-cmd_ide() {
-  cmd_tool_launcher ide "$@"
-}
-
-cmd_terminal() {
-  cmd_tool_launcher terminal "$@"
 }
 
 cmd_finder() {
@@ -7057,7 +6968,7 @@ cmd_complete_repos() {
 }
 
 cmd_complete_commands() {
-  printf '%s\n' add checkout completion config destroy doctor finalize finder help ide init land list runtime migrate hooks noti path prune pull push refresh remove stash status terminal update upstream version
+  printf '%s\n' add checkout completion config destroy doctor finalize finder help ide init land list runtime migrate hooks noti path prune pull push refresh remove stash status update upstream version
 }
 
 print_completion_bash() {
@@ -7120,7 +7031,7 @@ _workbranch() {
         update) words='--all --repo --autostash' ;;
         refresh) words='--repo --autostash' ;;
         upstream) words='--from --repo' ;;
-        status|pull|push|land|finalize|path|finder|ide|terminal) words='--repo' ;;
+        status|pull|push|land|finalize|path|finder|ide) words='--repo' ;;
         *) words='' ;;
       esac
       COMPREPLY=( $(compgen -W "$words" -- "$cur") )
@@ -7129,7 +7040,7 @@ _workbranch() {
   esac
 
   case "$cmd" in
-    remove|update|push|land|finalize|refresh|path|finder|ide|terminal)
+    remove|update|push|land|finalize|refresh|path|finder|ide)
       words=$($wb_bin __complete-tasks 2>/dev/null || true)
       COMPREPLY=( $(compgen -W "$words" -- "$cur") )
       return 0
@@ -7195,7 +7106,7 @@ _workbranch() {
       update) flags=(--all --repo --autostash) ;;
       refresh) flags=(--repo --autostash) ;;
       upstream) flags=(--from --repo) ;;
-      status|pull|push|land|finalize|path|finder|ide|terminal) flags=(--repo) ;;
+      status|pull|push|land|finalize|path|finder|ide) flags=(--repo) ;;
       *) flags=() ;;
     esac
     _describe 'option' flags
@@ -7203,7 +7114,7 @@ _workbranch() {
   fi
 
   case "$cmd" in
-    remove|update|push|land|finalize|refresh|path|finder|ide|terminal)
+    remove|update|push|land|finalize|refresh|path|finder|ide)
       tasks=(${(f)"$($wb_bin __complete-tasks 2>/dev/null)"})
       _describe 'task' tasks
       return
@@ -7278,7 +7189,6 @@ complete -c workbranch -f -n '__workbranch_seen_command finalize' -a '(__workbra
 complete -c workbranch -f -n '__workbranch_seen_command path' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__workbranch_seen_command finder' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__workbranch_seen_command ide' -a '(__workbranch_complete_tasks)'
-complete -c workbranch -f -n '__workbranch_seen_command terminal' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__fish_seen_argument -l repo' -a '(__workbranch_complete_repos)'
 complete -c workbranch -n '__workbranch_seen_command add' -l from -d 'Seed task branches from a source ref'
 complete -c workbranch -n '__workbranch_seen_command list' -l json -d 'Print machine-readable JSON'
@@ -7306,7 +7216,6 @@ complete -c workbranch -n '__workbranch_seen_command doctor' -l repo -d 'Limit o
 complete -c workbranch -n '__workbranch_seen_command path' -l repo -d 'Limit operation to one repo'
 complete -c workbranch -n '__workbranch_seen_command finder' -l repo -d 'Limit operation to one repo'
 complete -c workbranch -n '__workbranch_seen_command ide' -l repo -d 'Limit operation to one repo'
-complete -c workbranch -n '__workbranch_seen_command terminal' -l repo -d 'Limit operation to one repo'
 FISH
 }
 
@@ -7325,7 +7234,7 @@ main() {
   cmd=${1:-help}
   if [ $# -gt 0 ]; then shift; fi
   case "$cmd" in
-    help|-h|--help|version|-v|--version|config|ide|finder|terminal|completion|__complete-tasks|__complete-repos|__complete-commands) ;;
+    help|-h|--help|version|-v|--version|config|ide|finder|completion|__complete-tasks|__complete-repos|__complete-commands) ;;
     *) require_core_supported_platform ;;
   esac
   case "$cmd" in
@@ -7342,7 +7251,6 @@ main() {
     path) cmd_path "$@" ;;
     ide) cmd_ide "$@" ;;
     finder) cmd_finder "$@" ;;
-    terminal) cmd_terminal "$@" ;;
     status) cmd_status "$@" ;;
     doctor) cmd_doctor "$@" ;;
     pull) cmd_pull "$@" ;;

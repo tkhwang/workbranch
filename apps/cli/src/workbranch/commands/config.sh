@@ -8,14 +8,13 @@ cmd_config() {
         --rewrite) rewrite_only=1 ;;
         base) config_target="base" ;;
         ide) config_target="ide" ;;
-        terminal) config_target="terminal" ;;
-        *) die "usage: workbranch config [base|ide|terminal|--rewrite]" ;;
+        *) die "usage: workbranch config [base|ide|--rewrite]" ;;
       esac
       ;;
-    *) die "usage: workbranch config [base|ide|terminal|--rewrite]" ;;
+    *) die "usage: workbranch config [base|ide|--rewrite]" ;;
   esac
   case "$config_target" in
-    ide|terminal) require_macos_tool_platform "config $config_target" ;;
+    ide) require_macos_tool_platform "config $config_target" ;;
     *) require_core_supported_platform ;;
   esac
   CREATED_PATHS=()
@@ -31,7 +30,6 @@ cmd_config() {
         all) configure_existing_project ;;
         base) configure_base_branches ;;
         ide) configure_ide_prompt ;;
-        terminal) configure_terminal_prompt ;;
       esac
     fi
     if [ "$rewrite_only" -eq 0 ]; then
@@ -138,34 +136,13 @@ configure_ide_prompt() {
   fi
   case "$value" in
     "") ;;
-    1|2|3|4|5|6|7|8) set_ide_command "$(ide_preset_command "$value")" ;;
-    9)
+    1|2|3|4|5|6|7|8|9) set_ide_command "$(ide_preset_command "$value")" ;;
+    10)
       custom=$(prompt_required "Custom IDE command")
       set_ide_command "$custom"
       ;;
-    10|--clear) clear_ide_command ;;
+    11|--clear) clear_ide_command ;;
     *) die "invalid IDE choice: $value" ;;
-  esac
-}
-
-# shellcheck disable=SC2120 # optional allow_eof argument is passed from init.sh in generated build
-configure_terminal_prompt() {
-  allow_eof=${1:-no}
-  print_terminal_presets
-  current=${TERMINAL_COMMAND:-keep}
-  if ! value=$(prompt_read "[*] Choose terminal [$current]: "); then
-    [ "$allow_eof" = "yes" ] && return 2
-    die "input aborted"
-  fi
-  case "$value" in
-    "") ;;
-    1|2|3|4) set_terminal_command "$(terminal_preset_command "$value")" ;;
-    5)
-      custom=$(prompt_required "Custom terminal command")
-      set_terminal_command "$custom"
-      ;;
-    6|--clear) clear_terminal_command ;;
-    *) die "invalid terminal choice: $value" ;;
   esac
 }
 
@@ -250,7 +227,6 @@ apply_configured_base_branches() {
 configure_tool_prompts_if_macos() {
   if is_macos_platform; then
     configure_ide_prompt
-    configure_terminal_prompt
   else
     info_skip_tool_prompts_for_platform
   fi
@@ -269,39 +245,58 @@ print_repo_setup_preset() {
   fi
 }
 
-# True when <file> is at the root of <branch> in <repo-dir>, preferring the
-# origin copy that a base branch change checks out. It reads Git rather than the
-# working tree: `workbranch config` asks before `_base/<repo>` moves to a changed
-# base branch, and task worktrees start from commits, not uncommitted files.
-base_branch_has_file() {
-  local repo_dir branch_name file_name
+# Prints the commit that <branch> in <repo-dir> has once `pull --ff-only` is done:
+# origin's copy, or the local branch when it is ahead or origin has none. It reads
+# Git rather than the working tree: `workbranch config` asks before `_base/<repo>`
+# moves to a changed base branch, and task worktrees start from commits, not
+# uncommitted files.
+base_branch_setup_commit() {
+  local repo_dir local_ref origin_ref
   repo_dir=$1
-  branch_name=$2
-  file_name=$3
-  git -C "$repo_dir" cat-file -e "refs/remotes/origin/$branch_name:$file_name" 2>/dev/null ||
-    git -C "$repo_dir" cat-file -e "refs/heads/$branch_name:$file_name" 2>/dev/null
+  local_ref="refs/heads/$2"
+  origin_ref="refs/remotes/origin/$2"
+  if git -C "$repo_dir" rev-parse --verify --quiet "$origin_ref^{commit}" >/dev/null &&
+    ! git -C "$repo_dir" merge-base --is-ancestor "$origin_ref" "$local_ref" 2>/dev/null; then
+    git -C "$repo_dir" rev-parse --verify --quiet "$origin_ref^{commit}"
+  else
+    git -C "$repo_dir" rev-parse --verify --quiet "$local_ref^{commit}"
+  fi
 }
 
 # Sets DETECTED_SETUP_CHOICE, the default answer for the repo setup prompt, from
 # the lockfiles on a repo's base branch, and DETECTED_SETUP_LOCKFILES to the
-# files found. Without a known lockfile the default is 3 (no setup command), so
-# a stack is never guessed.
+# files found. pnpm wins when a repo has both pnpm and Bun lockfiles. Without a
+# known lockfile the default is 4 (no setup command), so a stack is never guessed.
 detect_repo_setup_default() {
-  local detect_dir detect_branch has_pnpm has_uv
+  local detect_dir detect_branch detect_commit detect_file js_choice js_command has_uv
   detect_dir=$1
   detect_branch=$2
-  has_pnpm=no
+  js_choice=""
+  js_command=""
   has_uv=no
-  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ]; then
-    if base_branch_has_file "$detect_dir" "$detect_branch" pnpm-lock.yaml; then has_pnpm=yes; fi
-    if base_branch_has_file "$detect_dir" "$detect_branch" uv.lock; then has_uv=yes; fi
+  DETECTED_SETUP_LOCKFILES=""
+  if [ -n "$detect_dir" ] && [ -n "$detect_branch" ] &&
+    detect_commit=$(base_branch_setup_commit "$detect_dir" "$detect_branch"); then
+    # bun.lockb is the binary lockfile that Bun wrote before 1.2.
+    for detect_file in pnpm-lock.yaml bun.lock bun.lockb uv.lock; do
+      git -C "$detect_dir" cat-file -e "$detect_commit:$detect_file" 2>/dev/null || continue
+      DETECTED_SETUP_LOCKFILES="${DETECTED_SETUP_LOCKFILES:+$DETECTED_SETUP_LOCKFILES and }$detect_file"
+      case "$detect_file" in
+        pnpm-lock.yaml) js_choice=1; js_command="pnpm install" ;;
+        bun.lock|bun.lockb) [ -n "$js_choice" ] || { js_choice=2; js_command="bun install"; } ;;
+        uv.lock) has_uv=yes ;;
+      esac
+    done
   fi
-  case "$has_pnpm:$has_uv" in
-    yes:no) DETECTED_SETUP_CHOICE=1; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml" ;;
-    no:yes) DETECTED_SETUP_CHOICE=2; DETECTED_SETUP_LOCKFILES="uv.lock" ;;
-    yes:yes) DETECTED_SETUP_CHOICE="pnpm install && uv sync"; DETECTED_SETUP_LOCKFILES="pnpm-lock.yaml and uv.lock" ;;
-    *) DETECTED_SETUP_CHOICE=3; DETECTED_SETUP_LOCKFILES="" ;;
-  esac
+  if [ -n "$js_choice" ] && [ "$has_uv" = "yes" ]; then
+    DETECTED_SETUP_CHOICE="$js_command && uv sync"
+  elif [ -n "$js_choice" ]; then
+    DETECTED_SETUP_CHOICE=$js_choice
+  elif [ "$has_uv" = "yes" ]; then
+    DETECTED_SETUP_CHOICE=3
+  else
+    DETECTED_SETUP_CHOICE=4
+  fi
 }
 
 # configure_repo_setup_prompt <repo> [repo-dir] [allow-eof]
@@ -325,8 +320,9 @@ configure_repo_setup_prompt() {
     detect_repo_setup_default "$setup_repo_dir" "$(repo_base_branch_at "$idx")"
     info "Repo setup command for $name:"
     print_repo_setup_preset 1 typescript "pnpm install"
-    print_repo_setup_preset 2 python "uv sync"
-    printf '    3) no setup command\n' >&2
+    print_repo_setup_preset 2 typescript "bun install"
+    print_repo_setup_preset 3 python "uv sync"
+    printf '    4) no setup command\n' >&2
     printf '    or type a custom command\n' >&2
     [ -z "$DETECTED_SETUP_LOCKFILES" ] || info "Detected $DETECTED_SETUP_LOCKFILES in $name"
     if ! value=$(prompt_read "[*] Choose repo setup for $name [$DETECTED_SETUP_CHOICE]: "); then
@@ -336,8 +332,9 @@ configure_repo_setup_prompt() {
     [ -n "$value" ] || value=$DETECTED_SETUP_CHOICE
     case "$value" in
       1) set_repo_setup "$name" "pnpm install" ;;
-      2) set_repo_setup "$name" "uv sync" ;;
-      3|--clear) clear_repo_setup "$name" ;;
+      2) set_repo_setup "$name" "bun install" ;;
+      3) set_repo_setup "$name" "uv sync" ;;
+      4|--clear) clear_repo_setup "$name" ;;
       *) set_repo_setup "$name" "$value" ;;
     esac
   fi
@@ -427,6 +424,9 @@ configure_existing_project() {
     branch=$(prompt_with_default "Base repo branch for $name" "$current_branch")
     if [ "$branch" != "$current_branch" ]; then
       record_config_branch_change "$name" "$current_branch" "$branch"
+      # The setup default below reads the new branch's lockfiles, so refresh it
+      # first. A failed fetch is reported when the branch change is applied.
+      [ ! -e "$base_path/.git" ] || git -C "$base_path" fetch origin >/dev/null 2>&1 || :
     fi
     update_repo_base_branch "$name" "$branch"
     configure_repo_setup_prompt "$name" "$base_path"

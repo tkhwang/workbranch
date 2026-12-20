@@ -16,7 +16,7 @@
 - repo마다 Git branch와 worktree는 계속 분리되므로, 변경사항은 repo 단위로 review할 수 있습니다.
 - `workbranch refresh <task>`로 agent가 계속 작업하기 전에 전체 task workspace를 최신 base 기준으로 갱신할 수 있습니다.
 - `workbranch status`로 review나 handoff 전에 여러 repo의 dirty state와 base/task diff를 함께 확인할 수 있습니다.
-- `workbranch path`, `workbranch ide`, `workbranch terminal`로 맞는 표면을 쉽게 열 수 있습니다. IDE는 repo worktree를 열고, terminal은 기본적으로 task root를 열며, `--repo`로 둘 다 특정 repo에 scope할 수 있습니다.
+- `workbranch path`, `workbranch ide`로 맞는 표면에 쉽게 접근할 수 있습니다. `path`는 task root 경로를 출력하고, IDE는 repo worktree를 열며, `--repo`로 둘 다 특정 repo에 scope할 수 있습니다.
 - `workbranch remove <task>`로 land되었거나 중단된 multi-repo task workspace를 한 번에 정리할 수 있습니다.
 
 ## mono-repo와 다른 점

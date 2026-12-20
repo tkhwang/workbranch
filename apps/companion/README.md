@@ -4,7 +4,7 @@ Tauri v2 + React menu bar companion for the `workbranch` CLI.
 
 ## Scope
 
-The companion is a presentation-first consumer of the CLI JSON contract. It reads task state through `workbranch list --global --json`, maps the DTOs through `packages/contract`, and delegates only the v1 allowlisted operational actions to the CLI: memo edit/clear, notification clear, Finder/IDE/terminal launch, and copy path. Task lifecycle and Git mutation commands remain CLI-only.
+The companion is a presentation-first consumer of the CLI JSON contract. It reads task state through `workbranch list --global --json`, maps the DTOs through `packages/contract`, and delegates only the v1 allowlisted operational actions to the CLI: memo edit/clear, notification clear, Finder/IDE launch, and copy path. Task lifecycle and Git mutation commands remain CLI-only.
 
 Agent runtime state comes from `RuntimeService` (`src-tauri/src/runtime_service.rs`). It watches the runtime directory, reads `workbranch runtime --json` once writes settle and at least every 60 seconds, and pushes each result to every window as the `runtime-snapshot` event and to the screensaver in process; a window that opens later asks for the latest one with `runtime_snapshot`. Windows check the document against the contract themselves. See `docs/specs/comp/runtime-snapshot.md`.
 

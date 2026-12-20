@@ -2,7 +2,7 @@ main() {
   cmd=${1:-help}
   if [ $# -gt 0 ]; then shift; fi
   case "$cmd" in
-    help|-h|--help|version|-v|--version|config|ide|finder|terminal|completion|__complete-tasks|__complete-repos|__complete-commands) ;;
+    help|-h|--help|version|-v|--version|config|ide|finder|completion|__complete-tasks|__complete-repos|__complete-commands) ;;
     *) require_core_supported_platform ;;
   esac
   case "$cmd" in
@@ -19,7 +19,6 @@ main() {
     path) cmd_path "$@" ;;
     ide) cmd_ide "$@" ;;
     finder) cmd_finder "$@" ;;
-    terminal) cmd_terminal "$@" ;;
     status) cmd_status "$@" ;;
     doctor) cmd_doctor "$@" ;;
     pull) cmd_pull "$@" ;;

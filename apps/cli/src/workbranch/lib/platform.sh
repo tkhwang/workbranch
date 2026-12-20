@@ -45,5 +45,5 @@ require_macos_tool_platform() {
 }
 
 info_skip_tool_prompts_for_platform() {
-  info "Tool app launchers are macOS-only; skipping IDE/Terminal prompts."
+  info "Tool app launchers are macOS-only; skipping the IDE prompt."
 }

@@ -19,7 +19,7 @@ cmd_complete_repos() {
 }
 
 cmd_complete_commands() {
-  printf '%s\n' add checkout completion config destroy doctor finalize finder help ide init land list runtime migrate hooks noti path prune pull push refresh remove stash status terminal update upstream version
+  printf '%s\n' add checkout completion config destroy doctor finalize finder help ide init land list runtime migrate hooks noti path prune pull push refresh remove stash status update upstream version
 }
 
 print_completion_bash() {
@@ -82,7 +82,7 @@ _workbranch() {
         update) words='--all --repo --autostash' ;;
         refresh) words='--repo --autostash' ;;
         upstream) words='--from --repo' ;;
-        status|pull|push|land|finalize|path|finder|ide|terminal) words='--repo' ;;
+        status|pull|push|land|finalize|path|finder|ide) words='--repo' ;;
         *) words='' ;;
       esac
       COMPREPLY=( $(compgen -W "$words" -- "$cur") )
@@ -91,7 +91,7 @@ _workbranch() {
   esac
 
   case "$cmd" in
-    remove|update|push|land|finalize|refresh|path|finder|ide|terminal)
+    remove|update|push|land|finalize|refresh|path|finder|ide)
       words=$($wb_bin __complete-tasks 2>/dev/null || true)
       COMPREPLY=( $(compgen -W "$words" -- "$cur") )
       return 0
@@ -157,7 +157,7 @@ _workbranch() {
       update) flags=(--all --repo --autostash) ;;
       refresh) flags=(--repo --autostash) ;;
       upstream) flags=(--from --repo) ;;
-      status|pull|push|land|finalize|path|finder|ide|terminal) flags=(--repo) ;;
+      status|pull|push|land|finalize|path|finder|ide) flags=(--repo) ;;
       *) flags=() ;;
     esac
     _describe 'option' flags
@@ -165,7 +165,7 @@ _workbranch() {
   fi
 
   case "$cmd" in
-    remove|update|push|land|finalize|refresh|path|finder|ide|terminal)
+    remove|update|push|land|finalize|refresh|path|finder|ide)
       tasks=(${(f)"$($wb_bin __complete-tasks 2>/dev/null)"})
       _describe 'task' tasks
       return
@@ -240,7 +240,6 @@ complete -c workbranch -f -n '__workbranch_seen_command finalize' -a '(__workbra
 complete -c workbranch -f -n '__workbranch_seen_command path' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__workbranch_seen_command finder' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__workbranch_seen_command ide' -a '(__workbranch_complete_tasks)'
-complete -c workbranch -f -n '__workbranch_seen_command terminal' -a '(__workbranch_complete_tasks)'
 complete -c workbranch -f -n '__fish_seen_argument -l repo' -a '(__workbranch_complete_repos)'
 complete -c workbranch -n '__workbranch_seen_command add' -l from -d 'Seed task branches from a source ref'
 complete -c workbranch -n '__workbranch_seen_command list' -l json -d 'Print machine-readable JSON'
@@ -268,7 +267,6 @@ complete -c workbranch -n '__workbranch_seen_command doctor' -l repo -d 'Limit o
 complete -c workbranch -n '__workbranch_seen_command path' -l repo -d 'Limit operation to one repo'
 complete -c workbranch -n '__workbranch_seen_command finder' -l repo -d 'Limit operation to one repo'
 complete -c workbranch -n '__workbranch_seen_command ide' -l repo -d 'Limit operation to one repo'
-complete -c workbranch -n '__workbranch_seen_command terminal' -l repo -d 'Limit operation to one repo'
 FISH
 }
 
